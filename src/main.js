@@ -88,12 +88,13 @@ async function boot() {
   go.textContent = 'Drive';
   go.onclick = () => show('driving');
   go.focus({ preventScroll: true });
+  try { delete sessionStorage.refreshed; } catch { /* private browsing */ }
   window.game = { sim, view }; // handy for tuning from the browser console
 }
 
 boot().catch((error) => {
   console.error(error);
-  go.textContent = 'This browser can’t run the game';
+  window.startFailed(error);
 });
 
 // Lets the game be installed and played offline. See sw.js.

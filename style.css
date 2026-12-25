@@ -63,6 +63,7 @@ h1 { margin: 0 0 8px; font-size: clamp(36px, 9vw, 60px); line-height: 1; font-we
   background: var(--cyan); color: #04211f; font-size: 20px; font-weight: 700;
 }
 #go { margin-top: 6px; }
+#why { margin: 12px 0 0 !important; font-size: 15px; }
 #go:disabled { background: #28f0e050; color: var(--ink); cursor: default; }
 .forTouch { display: none; }
 @media (pointer: coarse) { .forTouch { display: block; } .forKeys { display: none; } }
