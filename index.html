@@ -26,7 +26,7 @@
   <div id="drift" aria-live="off"><b id="driftNow"></b><span id="driftBest"></span></div>
   <div id="tools">
     <button id="camera" type="button">Top view</button>
-    <button id="reset" type="button">Reset</button>
+    <button id="pause" type="button">Pause</button>
   </div>
 </div>
 
@@ -35,13 +35,22 @@
   <button id="brake" type="button">Brake</button>
 </div>
 
-<div id="start">
+<div id="menu" class="cover" role="dialog" aria-labelledby="paused" hidden>
+  <div>
+    <h2 id="paused">Paused</h2>
+    <button id="resume" class="main" type="button">Resume</button>
+    <button id="restart" type="button">Restart</button>
+    <button id="exit" type="button">Exit</button>
+  </div>
+</div>
+
+<div id="start" class="cover">
   <div>
     <h1>Neon Drift Arena</h1>
     <p>Driving test. Slide around the pillars and ram anything that isn’t bolted down.</p>
     <p class="how forTouch">Slide your left thumb to steer. The car drives itself forward. Hold Brake while you turn to start a drift, let go, and keep steering into it to hold the slide.</p>
-    <p class="how forKeys">Drive with the arrow keys or WASD. Tap brake while you turn to start a drift, then keep steering into it to hold the slide. C changes the view, R resets.</p>
-    <button id="go" type="button" disabled>Loading</button>
+    <p class="how forKeys">Drive with the arrow keys or WASD. Tap brake while you turn to start a drift, then keep steering into it to hold the slide. C changes the view, Esc pauses, R restarts.</p>
+    <button id="go" class="main" type="button" disabled>Loading</button>
   </div>
 </div>
 

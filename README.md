@@ -14,7 +14,8 @@ This is the driving test: one car, an arena with pillars to drift around, and th
 | Accelerate | Automatic | Up arrow or W |
 | Brake, then reverse | Brake button | Down arrow or S |
 | Change view | Button at the top | C |
-| Reset | Button at the top | R |
+| Pause | Button at the top | Esc or P |
+| Restart, or exit to the start screen | In the pause menu | R restarts |
 
 To drift, brake while you turn, let go of the brake, and keep steering into the slide. Straighten up to leave it.
 

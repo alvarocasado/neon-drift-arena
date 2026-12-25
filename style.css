@@ -46,18 +46,23 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 }
 #brake.on { background: var(--hot); }
 
-#start {
+.cover {
   position: absolute; inset: 0; overflow: auto; display: grid; align-items: end;
   padding: var(--top) var(--right) calc(var(--bottom) + 12px) var(--left);
   background: linear-gradient(#05080f00 0%, #05080fc8 60%);
 }
-#start > div { max-width: 560px; }
+.cover > div { max-width: 560px; }
+#menu { align-items: center; justify-items: center; background: #05080fd0; }
+#menu > div { display: grid; gap: 12px; width: min(300px, 100%); text-align: center; }
+#menu button:not(.main) { min-height: 52px; border: 1.5px solid #28f0e080; border-radius: 12px; background: #05080fb0; font-size: 18px; }
+h2 { margin: 0 0 4px; font-size: 40px; line-height: 1; font-weight: 700; letter-spacing: -.02em; }
 h1 { margin: 0 0 8px; font-size: clamp(36px, 9vw, 60px); line-height: 1; font-weight: 700; letter-spacing: -.02em; }
 #start p { margin: 0 0 12px; }
-#go {
-  margin-top: 6px; min-height: 56px; padding: 0 34px; border: 0; border-radius: 12px;
+.main {
+  min-height: 56px; padding: 0 34px; border: 0; border-radius: 12px;
   background: var(--cyan); color: #04211f; font-size: 20px; font-weight: 700;
 }
+#go { margin-top: 6px; }
 #go:disabled { background: #28f0e050; color: var(--ink); cursor: default; }
 .forTouch { display: none; }
 @media (pointer: coarse) { .forTouch { display: block; } .forKeys { display: none; } }
