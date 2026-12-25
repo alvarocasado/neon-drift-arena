@@ -1,1 +1,40 @@
-# neon-drift-arena
+# Neon Drift Arena
+
+A neon car game that runs in the browser on a phone, tablet or laptop.
+
+**Play:** https://alvarocasado.github.io/neon-drift-arena/
+
+This is the driving test: one car, an arena with pillars to drift around, and things to ram.
+
+## Controls
+
+| | Touch | Keyboard |
+| --- | --- | --- |
+| Steer | Left thumb | Left and right arrows, or A and D |
+| Accelerate | Automatic | Up arrow or W |
+| Brake, then reverse | Brake button | Down arrow or S |
+| Change view | Button at the top | C |
+| Reset | Button at the top | R |
+
+To drift, brake while you turn, let go of the brake, and keep steering into the slide. Straighten up to leave it.
+
+## Install it
+
+- **iPhone and iPad:** open the link in Safari, tap Share, then Add to Home Screen.
+- **Mac:** in Safari choose File, then Add to Dock. In Chrome use the install icon in the address bar.
+
+After the first visit it also opens without internet.
+
+## Working on it
+
+There is no build step. Serve the folder with any static server, for example `python3 -m http.server`, and open it. GitHub Pages publishes the `main` branch as it is.
+
+- `src/car.js`: how the car drives and drifts. The numbers to tune are at the top.
+- `src/arena.js`: the walls, pillars and loose things
+- `src/sim.js`: the game without any drawing
+- `src/view.js`: the drawing and both cameras
+- `src/input.js`: touch and keyboard
+- `sw.js`: offline copy. Add new files to its list.
+- `vendor/`: Three.js 0.188.0 (MIT) and Rapier 0.21.0 (Apache 2.0)
+
+Run the tests with `node --test`.

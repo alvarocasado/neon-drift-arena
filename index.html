@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Neon Drift Arena</title>
+<meta name="description" content="A neon car game that runs in the browser on a phone, tablet or laptop. This is the driving test.">
+<meta name="theme-color" content="#05080f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2305080f'/%3E%3Cpath d='M6 22 17 7h9L15 22z' fill='%2328f0e0'/%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="Neon Drift">
+<link rel="stylesheet" href="style.css">
+<link rel="modulepreload" href="src/main.js">
+<link rel="modulepreload" href="vendor/three.module.js">
+<link rel="modulepreload" href="vendor/three.core.js">
+<link rel="modulepreload" href="vendor/rapier.mjs">
+</head>
+<body>
+<canvas id="view" aria-label="The arena, seen from the car"></canvas>
+
+<div id="hud" hidden>
+  <div id="speed"><b id="kmh">0</b> km/h</div>
+  <div id="drift" aria-live="off"><b id="driftNow"></b><span id="driftBest"></span></div>
+  <div id="tools">
+    <button id="camera" type="button">Top view</button>
+    <button id="reset" type="button">Reset</button>
+  </div>
+</div>
+
+<div id="touch" hidden>
+  <div id="stick"><i></i><b></b></div>
+  <button id="brake" type="button">Brake</button>
+</div>
+
+<div id="start">
+  <div>
+    <h1>Neon Drift Arena</h1>
+    <p>Driving test. Slide around the pillars and ram anything that isn’t bolted down.</p>
+    <p class="how forTouch">Slide your left thumb to steer. The car drives itself forward. Hold Brake while you turn to start a drift, let go, and keep steering into it to hold the slide.</p>
+    <p class="how forKeys">Drive with the arrow keys or WASD. Tap brake while you turn to start a drift, then keep steering into it to hold the slide. C changes the view, R resets.</p>
+    <button id="go" type="button" disabled>Loading</button>
+  </div>
+</div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
