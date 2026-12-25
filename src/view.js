@@ -1,6 +1,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { ARENA, PILLARS, KINDS, walls } from './arena.js';
 import { CAR } from './car.js';
+import { TRACK, ROAD, WALL_HEIGHT } from './track.js';
 
 const NIGHT = '#05080f', CYAN = '#28f0e0', HOT = '#ff3d7f';
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -51,9 +52,9 @@ function buildFloor(scene) {
     }
   });
   tile.wrapS = tile.wrapT = THREE.RepeatWrapping;
-  tile.repeat.set(48, 48);
+  tile.repeat.set(80, 80);
   tile.anisotropy = 8;
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(288, 288), new THREE.MeshBasicMaterial({ map: tile }));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(480, 480), new THREE.MeshBasicMaterial({ map: tile }));
   floor.rotation.x = -Math.PI / 2;
   scene.add(floor);
 }
@@ -99,10 +100,89 @@ function buildWalls(scene) {
   }
 }
 
+// The road, its walls and the start line, each as one long ribbon along the track.
+function buildRoad(scene) {
+  const n = TRACK.count;
+  // from and to give the two edges of the ribbon at sample i, as [metres to the right, height]
+  const ribbon = (from, to, material, tint) => {
+    const pos = [], uv = [], idx = [], color = [], c = new THREE.Color();
+    for (let i = 0; i <= n; i++) {
+      for (const [k, [side, y]] of [from, to].entries()) {
+        const p = TRACK.spot(i, side);
+        pos.push(p.x, y, p.z);
+        uv.push(i / 2, k);
+        c.set(tint ? tint(i % n) : '#ffffff');
+        color.push(c.r, c.g, c.b);
+      }
+      if (i < n) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
+    g.setIndex(idx);
+    const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, vertexColors: true, ...material }));
+    mesh.frustumCulled = false;
+    scene.add(mesh);
+  };
+
+  ribbon([-ROAD - 0.6, 0.012], [ROAD + 0.6, 0.012], { color: '#0b111d' });
+  const dash = picture(8, 64, (g, w, h) => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, w / 2, h); });
+  dash.wrapS = THREE.RepeatWrapping;
+  ribbon([-0.12, 0.018], [0.12, 0.018], { map: dash, color: '#2b6f85', transparent: true, depthWrite: false });
+
+  const face = picture(8, 128, (g, w, h) => {
+    const f = g.createLinearGradient(0, 0, 0, h);
+    f.addColorStop(0, '#ffffff');
+    f.addColorStop(0.14, '#ffffff');
+    f.addColorStop(0.2, '#5a5a5a');
+    f.addColorStop(1, '#0c0c0c');
+    g.fillStyle = f;
+    g.fillRect(0, 0, w, h);
+  });
+  face.wrapS = THREE.RepeatWrapping;
+  // The outside wall turns pink where the road bends hard, so you can read a corner early.
+  const smooth = (i, k = 4) => TRACK.list[(i + k) % n];
+  const warn = (side) => (i) => {
+    const a = TRACK.list[(i - 4 + n) % n], b = smooth(i);
+    const bend = a.tx * b.tz - a.tz * b.tx;
+    return bend * -side > 0.42 ? HOT : CYAN;
+  };
+  for (const side of [-1, 1]) {
+    ribbon([side * ROAD, 0], [side * ROAD, WALL_HEIGHT], { map: face }, warn(side));
+    ribbon([side * ROAD, WALL_HEIGHT], [side * (ROAD + 0.5), WALL_HEIGHT], {}, warn(side));
+    ribbon([side * (ROAD - 0.9), 0.02], [side * ROAD, 0.02], { transparent: true, opacity: 0.16, depthWrite: false }, warn(side));
+  }
+
+  const at = TRACK.list[0], line = new THREE.Group();
+  const flag = picture(256, 32, (g, w, h) => {
+    for (let x = 0; x < 16; x++) for (let y = 0; y < 2; y++) {
+      g.fillStyle = (x + y) % 2 ? '#0b111d' : '#eafcff';
+      g.fillRect((x * w) / 16, (y * h) / 2, w / 16, h / 2);
+    }
+  });
+  const check = new THREE.MeshBasicMaterial({ map: flag });
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(ROAD * 2, 2.2), check);
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = 0.024;
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(ROAD * 2 + 2, 1.1, 0.3), check);
+  beam.position.y = 7;
+  line.add(floor, beam);
+  for (const side of [-1, 1]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.4, 7.5, 0.4), new THREE.MeshBasicMaterial({ color: CYAN }));
+    post.position.set(side * (ROAD + 0.8), 3.75, 0);
+    line.add(post);
+  }
+  line.position.set(at.x, 0, at.z);
+  line.rotation.y = Math.atan2(at.tx, at.tz);
+  scene.add(line);
+}
+
 function buildThings(scene, things) {
   const groups = [];
   for (const [name, kind] of Object.entries(KINDS)) {
     const list = things.filter((t) => t.kind === name);
+    if (!list.length) continue;
     const [x, y, z] = kind.size;
     const shape = kind.round ? new THREE.CylinderGeometry(x, x, y * 2, 18) : new THREE.BoxGeometry(x * 2, y * 2, z * 2);
     const mesh = new THREE.InstancedMesh(shape, new THREE.MeshBasicMaterial({ map: rim(kind.color) }), list.length);
@@ -122,7 +202,8 @@ function buildThings(scene, things) {
 }
 
 // A low wedge made of a few flat panels. Forward is +z.
-function buildCar(scene, dot) {
+function buildCar(scene, dot, neon) {
+  const mine = neon === CYAN;
   const car = new THREE.Group(), shell = new THREE.Group();
   car.add(shell);
 
@@ -147,8 +228,8 @@ function buildCar(scene, dot) {
     mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(flat, 20), new THREE.LineBasicMaterial({ color: edge })));
     shell.add(mesh);
   };
-  panel([[-2.1, 0.88, 0.32, 0.86], [-1.3, 0.96, 0.24, 0.9], [0.7, 0.95, 0.24, 0.74], [1.7, 0.88, 0.26, 0.54], [2.1, 0.74, 0.3, 0.42]], '#e9f7ff', CYAN);
-  panel([[-1.55, 0.6, 0.86, 0.92], [-0.75, 0.7, 0.86, 1.28], [0.05, 0.7, 0.78, 1.26], [0.95, 0.66, 0.68, 0.74]], '#0c1626', CYAN);
+  panel([[-2.1, 0.88, 0.32, 0.86], [-1.3, 0.96, 0.24, 0.9], [0.7, 0.95, 0.24, 0.74], [1.7, 0.88, 0.26, 0.54], [2.1, 0.74, 0.3, 0.42]], mine ? '#e9f7ff' : '#2a3347', neon);
+  panel([[-1.55, 0.6, 0.86, 0.92], [-0.75, 0.7, 0.86, 1.28], [0.05, 0.7, 0.78, 1.26], [0.95, 0.66, 0.68, 0.74]], '#0c1626', neon);
 
   const add = (w, h, d, color, x, y, z) => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ color }));
@@ -156,7 +237,7 @@ function buildCar(scene, dot) {
     shell.add(mesh);
     return mesh;
   };
-  add(1.8, 0.06, 0.36, '#e9f7ff', 0, 1.14, -2);
+  add(1.8, 0.06, 0.36, mine ? '#e9f7ff' : neon, 0, 1.14, -2);
   add(0.08, 0.26, 0.2, '#0c1626', -0.6, 1, -2);
   add(0.08, 0.26, 0.2, '#0c1626', 0.6, 1, -2);
   const tail = add(1.5, 0.1, 0.05, HOT, 0, 0.68, -2.12);
@@ -165,7 +246,7 @@ function buildCar(scene, dot) {
 
   const glow = new THREE.Mesh(
     new THREE.PlaneGeometry(4.6, 7),
-    new THREE.MeshBasicMaterial({ map: dot, color: CYAN, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }),
+    new THREE.MeshBasicMaterial({ map: dot, color: neon, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }),
   );
   glow.rotation.x = -Math.PI / 2;
   glow.position.y = 0.04;
@@ -177,7 +258,7 @@ function buildCar(scene, dot) {
   for (const z of [CAR.axle, -CAR.axle]) for (const x of [-0.88, 0.88]) {
     const w = new THREE.Group(), roll = new THREE.Group();
     roll.add(new THREE.Mesh(tyre, new THREE.MeshLambertMaterial({ color: '#141a26' })));
-    roll.add(new THREE.Mesh(hub, new THREE.MeshBasicMaterial({ color: CYAN })));
+    roll.add(new THREE.Mesh(hub, new THREE.MeshBasicMaterial({ color: neon })));
     w.add(roll);
     w.position.set(x, 0.36, z);
     car.add(w);
@@ -201,10 +282,10 @@ function buildMarks(scene) {
   mesh.frustumCulled = false;
   scene.add(mesh);
   let next = 0;
-  const last = [null, null];
+  let last = [];
   return {
-    lift() { last[0] = last[1] = null; },
-    clear() { pos.fill(0); g.attributes.position.needsUpdate = true; this.lift(); },
+    lift(wheel) { last[wheel] = null; },
+    clear() { pos.fill(0); g.attributes.position.needsUpdate = true; last = []; },
     draw(wheel, x, z) {
       const old = last[wheel];
       if (!old) { last[wheel] = { x, z }; return; }
@@ -255,7 +336,7 @@ function buildSmoke(scene, dot) {
   };
 }
 
-export function createView(canvas, sim) {
+export function createView(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(NIGHT);
@@ -267,14 +348,12 @@ export function createView(canvas, sim) {
 
   const dot = softDot();
   buildFloor(scene);
-  buildWalls(scene);
-  const moveThings = buildThings(scene, sim.things);
   const marks = buildMarks(scene);
   const smoke = buildSmoke(scene, dot);
-  const model = buildCar(scene, dot);
+  let sim, stage, models = [], moveThings;
 
   const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 320);
-  let mode = 'chase', camYaw = sim.car.heading, blend = 0, shake = 0, wide = 0;
+  let mode = 'chase', camYaw = 0, blend = 0, shake = 0, wide = 0;
   let ratio = Math.min(devicePixelRatio || 1, 2), slow = 0;
 
   const resize = () => {
@@ -289,6 +368,27 @@ export function createView(canvas, sim) {
   const chaseAt = new THREE.Vector3(), topAt = new THREE.Vector3(), lookChase = new THREE.Vector3(), lookTop = new THREE.Vector3();
   const look = new THREE.Vector3(), up = new THREE.Vector3();
 
+  function moveCar(model, car, pose, n, braking, dt) {
+    const fx = Math.sin(pose.heading), fz = Math.cos(pose.heading);
+    model.car.position.set(pose.x, 0, pose.z);
+    model.car.rotation.y = pose.heading;
+    // The body leans away from the push, which is what makes the car look heavy.
+    model.shell.rotation.x = THREE.MathUtils.clamp(-car.pull * 0.006, -0.06, 0.09);
+    model.shell.rotation.z = THREE.MathUtils.clamp(-car.side * 0.008, -0.13, 0.13);
+    model.tail.material.color.set(braking ? '#ffd0de' : HOT);
+    for (const { w, roll, front } of model.wheels) {
+      if (front) w.rotation.y = -car.steer;
+      roll.rotation.x += (car.speed / 0.36) * dt;
+    }
+    const sliding = car.sliding > 0.5 && Math.hypot(car.vx, car.vz) > 6 && Math.abs(car.slip) > 0.1;
+    [-0.85, 0.85].forEach((side, i) => {
+      if (!sliding) return marks.lift(n * 2 + i);
+      const x = pose.x - fx * CAR.axle + fz * side, z = pose.z - fz * CAR.axle - fx * side;
+      marks.draw(n * 2 + i, x, z);
+      if (Math.random() < dt * 26) smoke.puff(x, 0.3, z);
+    });
+  }
+
   return {
     renderer,
     get mode() { return mode; },
@@ -297,30 +397,30 @@ export function createView(canvas, sim) {
     burst(x, z) { for (let i = 0; i < 10; i++) smoke.puff(x, 0.8, z, 4); },
     restart() { camYaw = sim.car.heading; marks.clear(); },
 
-    draw(pose, input, dt) {
-      const { car } = sim;
-      const fx = Math.sin(pose.heading), fz = Math.cos(pose.heading);
-      const speed = Math.hypot(car.vx, car.vz);
-
-      model.car.position.set(pose.x, 0, pose.z);
-      model.car.rotation.y = pose.heading;
-      // The body leans away from the push, which is what makes the car look heavy.
-      model.shell.rotation.x = THREE.MathUtils.clamp(-car.pull * 0.006, -0.06, 0.09);
-      model.shell.rotation.z = THREE.MathUtils.clamp(-car.side * 0.008, -0.13, 0.13);
-      model.tail.material.color.set(input.brake ? '#ffd0de' : HOT);
-      for (const { w, roll, front } of model.wheels) {
-        if (front) w.rotation.y = -car.steer;
-        roll.rotation.x += (car.speed / 0.36) * dt;
-      }
-
-      const sliding = car.sliding > 0.5 && speed > 6 && Math.abs(car.slip) > 0.1;
-      if (sliding) {
-        [-0.85, 0.85].forEach((side, i) => {
-          const x = pose.x - fx * CAR.axle + fz * side, z = pose.z - fz * CAR.axle - fx * side;
-          marks.draw(i, x, z);
-          if (Math.random() < dt * 26) smoke.puff(x, 0.3, z);
+    // Clear the last place and build this one.
+    load(next) {
+      sim = next;
+      if (stage) {
+        scene.remove(stage);
+        stage.traverse((o) => {
+          o.geometry?.dispose();
+          for (const m of [o.material ?? []].flat()) { if (m.map !== dot) m.map?.dispose(); m.dispose(); }
         });
-      } else marks.lift();
+      }
+      stage = new THREE.Group();
+      scene.add(stage);
+      if (sim.place === 'track') buildRoad(stage);
+      else buildWalls(stage);
+      moveThings = buildThings(stage, sim.things);
+      models = sim.racers.map((r) => buildCar(stage, dot, r.color));
+      this.restart();
+    },
+
+    // poses: where to draw each racer, you first
+    draw(poses, braking, dt) {
+      const pose = poses[0], { car } = sim;
+      const speed = Math.hypot(car.vx, car.vz);
+      models.forEach((model, n) => moveCar(model, sim.racers[n].car, poses[n], n, n ? sim.racers[n].car.pull < -3 : braking, dt));
       smoke.move(dt);
       moveThings();
 

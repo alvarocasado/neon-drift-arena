@@ -63,6 +63,15 @@ export function createCar(RAPIER, world, { x = 0, z = 0, heading = 0 } = {}) {
   };
 }
 
+export function placeCar(car, { x, z, heading }) {
+  const { body } = car;
+  body.setTranslation({ x, y: body.translation().y, z }, true);
+  body.setRotation({ x: 0, y: Math.sin(heading / 2), z: 0, w: Math.cos(heading / 2) }, true);
+  body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+  body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+  Object.assign(car, { steer: 0, pull: 0, side: 0, speed: 0, slip: 0, sliding: 0, drift: 0, hard: 0, vx: 0, vz: 0, heading });
+}
+
 export function readHeading(body) {
   const q = body.rotation();
   return 2 * Math.atan2(q.y, q.w);
@@ -74,6 +83,9 @@ function tyre(slip, peak) {
   const f = s < 1 ? s * (2 - s) : Math.max(0.82, 1 - (s - 1) * 0.05);
   return Math.sign(slip) * f;
 }
+
+// How far the front wheels can turn: a lot when slow, a little when fast.
+export const steerLock = (speed) => CAR.steerSlow + (CAR.steerFast - CAR.steerSlow) * clamp(speed / 30, 0, 1);
 
 // input: { steer: -1..1 (right is positive), throttle: 0..1, brake: 0..1 }
 export function stepCar(car, input, dt) {
@@ -93,7 +105,7 @@ export function stepCar(car, input, dt) {
   const slip = Math.atan2(across, Math.max(1, Math.abs(along))) * moving;
 
   // Steering: less lock at speed, plus front wheels that follow a slide.
-  const lock = c.steerSlow + (c.steerFast - c.steerSlow) * clamp(speed / 30, 0, 1);
+  const lock = steerLock(speed);
   const into = Math.sign(input.steer) === Math.sign(slip) ? clamp(Math.abs(slip) * 0.8, 0, 0.35) : 0;
   const want = clamp(input.steer * (lock + into) + slip * c.counter, -0.75, 0.75);
   car.steer += clamp(want - car.steer, -5 * dt, 5 * dt);

@@ -63,19 +63,24 @@ function layout() {
 
 const turnY = (a) => ({ x: 0, y: Math.sin(a / 2), z: 0, w: Math.cos(a / 2) });
 
+// Taller than they look, so nothing gets knocked over them.
+export function pushWall(RAPIER, world, w) {
+  world.createCollider(
+    RAPIER.ColliderDesc.cuboid(w.hx, 12, w.hz).setTranslation(w.x, 12, w.z).setRotation(turnY(w.turn)).setFriction(0.1).setRestitution(0.4),
+  );
+}
+
 export function buildArena(RAPIER, world) {
   world.createCollider(RAPIER.ColliderDesc.cuboid(160, 1, 160).setTranslation(0, -1, 0).setFriction(0.7));
-  for (const w of walls()) {
-    // Taller than they look, so nothing gets knocked out of the arena.
-    world.createCollider(
-      RAPIER.ColliderDesc.cuboid(w.hx, 12, w.hz).setTranslation(w.x, 12, w.z).setRotation(turnY(w.turn)).setFriction(0.1).setRestitution(0.4),
-    );
-  }
+  for (const w of walls()) pushWall(RAPIER, world, w);
   for (const p of PILLARS) {
     world.createCollider(RAPIER.ColliderDesc.cylinder(12, p.r).setTranslation(p.x, 12, p.z).setFriction(0.1).setRestitution(0.4));
   }
+  return addThings(RAPIER, world, layout());
+}
 
-  const things = layout().map((at) => {
+export function addThings(RAPIER, world, list) {
+  const things = list.map((at) => {
     const kind = KINDS[at.kind];
     const [x, y, z] = kind.size;
     const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setLinearDamping(0.25).setAngularDamping(0.5));
