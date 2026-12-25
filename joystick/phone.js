@@ -1,0 +1,99 @@
+// The phone's end of the joystick: sends the thumbs, shows the buttons the game asks for.
+import { createThumbs, blockZoom, onPress } from '../src/input.js';
+import { ROOM, CODE, cleanCode, loadScript, peerOptions } from '../src/link.js';
+
+const $ = (id) => document.getElementById(id);
+let code = cleanCode(new URLSearchParams(location.search).get('s'));
+let peer = null, game = null, heard = 0, count = 0, sent = 0, soon = 0, misses = 0, over = false, screen = null;
+
+blockZoom();
+addEventListener('contextmenu', (e) => e.preventDefault());
+const thumbs = createThumbs({ stick: $('stick'), brake: $('brake'), onChange: () => tell() });
+addEventListener('resize', thumbs.rest);
+
+// Send every move at once, but no more than about 80 times a second.
+function tell() {
+  if (soon || !game?.open) return;
+  const wait = sent + 12 - performance.now();
+  if (wait > 0) { soon = setTimeout(() => { soon = 0; tell(); }, wait); return; }
+  sent = performance.now();
+  game.send({ n: ++count, s: Math.round(thumbs.touch.steer * 1000) / 1000, b: thumbs.touch.brake ? 1 : 0 });
+}
+
+function draw() {
+  const linked = game?.open && screen, driving = Boolean(linked && screen.driving);
+  if ($('touch').hidden === driving) { $('touch').hidden = !driving; thumbs.release(); }
+  $('panel').hidden = driving;
+  $('join').hidden = code.length === CODE && !over;
+  $('title').textContent = (linked && screen.title) || 'Neon Drift';
+  $('note').textContent = linked ? (screen.title ? '' : 'Connected. Look at the big screen.')
+    : over ? 'Another phone took over. Connect again to take it back.'
+      : code.length !== CODE ? 'Type the code from the big screen.'
+        : misses > 2 ? `Can't reach the game ${code}. Keep it open on the big screen, and put both devices on the same wifi.`
+          : 'Connecting';
+  const make = ([id, text], i) => {
+    const button = Object.assign(document.createElement('button'), { type: 'button', textContent: text });
+    if (!driving && i === 0) button.className = 'main';
+    onPress(button, () => { if (game?.open) game.send({ press: id }); });
+    return button;
+  };
+  const buttons = linked ? screen.buttons.map(make) : [];
+  $('tools').replaceChildren(...(driving ? buttons : []));
+  $('buttons').replaceChildren(...(driving ? [] : buttons));
+}
+
+async function connect() {
+  if (over || code.length !== CODE) return draw();
+  heard = performance.now();
+  try { await loadScript('../vendor/peerjs.min.js'); } catch { misses++; return draw(); }
+  peer?.destroy();
+  screen = null;
+  const p = peer = new window.Peer(peerOptions);
+  p.on('open', () => {
+    if (p !== peer) return;
+    const c = game = p.connect(ROOM + code, { reliable: false, serialization: 'json' });
+    c.on('open', () => { if (c === game) { heard = performance.now(); misses = 0; c.send({ hello: true }); draw(); } });
+    c.on('data', (m) => {
+      if (c !== game) return;
+      heard = performance.now();
+      if (m.ping !== undefined) c.send({ pong: m.ping });
+      if (m.screen) { screen = m.screen; draw(); }
+      if (m.bye) { over = true; peer.destroy(); game = null; draw(); }
+    });
+    c.on('close', () => { if (c === game) { heard = -1e9; draw(); } });
+  });
+  p.on('error', () => { if (p === peer) { misses++; draw(); } });
+  draw();
+}
+
+// Speak up often enough that the game knows we are here, and start over if it goes quiet.
+setInterval(() => {
+  if (over || document.hidden || code.length !== CODE) return;
+  if (game?.open && performance.now() - sent > 180) tell();
+  if (performance.now() - heard > (game?.open ? 4000 : 9000)) { if (!game?.open) misses++; connect(); }
+}, 200);
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) thumbs.release();
+  else if (performance.now() - heard > 2500) connect();
+});
+
+// Keep the screen from going dark in the middle of a race.
+let awake = null;
+const stayAwake = async () => {
+  if (document.hidden || (awake && !awake.released)) return;
+  try { awake = await navigator.wakeLock?.request('screen'); } catch { /* not allowed right now */ }
+};
+addEventListener('pointerup', stayAwake);
+document.addEventListener('visibilitychange', stayAwake);
+
+$('join').onsubmit = (e) => {
+  e.preventDefault();
+  code = cleanCode($('code').value) || code;
+  over = false;
+  misses = 0;
+  $('code').blur();
+  connect();
+};
+if (code) $('code').value = code;
+connect();

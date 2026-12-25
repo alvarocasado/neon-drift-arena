@@ -3,6 +3,7 @@ import { createSim, STEP } from './sim.js';
 import { createView } from './view.js';
 import { createInput, blockZoom, onPress } from './input.js';
 import { createHud } from './hud.js';
+import { createRemote } from './remote.js';
 
 const $ = (id) => document.getElementById(id);
 const go = $('go');
@@ -32,7 +33,14 @@ async function boot() {
     startAgain();
   };
 
-  const screens = { start: ['start', 'go'], paused: ['menu', 'resume'], finished: ['results', 'again'] };
+  const screens = { start: ['start', 'go'], paused: ['menu', 'resume'], finished: ['results', 'again'], pairing: ['pair', 'unpair'] };
+  // What the phone joystick shows in each state: buttons that press the ones here.
+  const phoneButtons = { start: ['go', 'free'], paused: ['resume', 'restart', 'exit'], finished: ['again', 'leave'], driving: ['camera', 'pause'], pairing: ['go', 'free'] };
+  const tellPhone = () => remote.show({
+    driving: state === 'driving',
+    title: { paused: 'Paused', finished: $('won').textContent }[state] ?? '',
+    buttons: phoneButtons[state].map((id) => [id, $(id).textContent]),
+  });
   const show = (next) => {
     state = next;
     for (const [name, [id]] of Object.entries(screens)) $(id).hidden = state !== name;
@@ -41,9 +49,11 @@ async function boot() {
     if (state === 'driving') document.activeElement?.blur(); // so the keyboard keeps driving the car
     else $(screens[state][1]).focus({ preventScroll: true });
     if (state === 'start') hud.showBest();
+    tellPhone();
   };
   const changeCamera = () => {
     if (state === 'driving') $('camera').textContent = view.toggle() === 'top' ? 'Chase view' : 'Top view';
+    tellPhone();
   };
   const restart = () => {
     if (state === 'start') return;
@@ -52,7 +62,17 @@ async function boot() {
   };
   const exit = () => { goTo('track'); show('start'); };
   const pause = () => { if (state === 'driving') show('paused'); };
+  const remote = createRemote({
+    onPress: (id) => { if (phoneButtons[state].includes(id)) $(id).click(); },
+    onChange: (on) => {
+      $('joystick').textContent = on ? 'Phone connected' : 'Use phone as joystick';
+      if (on) { tellPhone(); if (state === 'pairing') show('start'); }
+      else pause(); // the phone went away mid-race
+      if (state === 'driving') input.show(true);
+    },
+  });
   const input = createInput({
+    remote,
     stick: $('stick'), brake: $('brake'), touchLayer: $('touch'), onCamera: changeCamera, onReset: restart,
     onPause: () => (state === 'paused' ? show('driving') : pause()),
   });
@@ -62,6 +82,8 @@ async function boot() {
   $('restart').onclick = $('again').onclick = restart;
   $('exit').onclick = $('leave').onclick = exit;
   go.onclick = () => { goTo('track'); show('driving'); };
+  $('joystick').onclick = () => { show('pairing'); remote.open(); };
+  $('unpair').onclick = () => show('start');
   $('free').onclick = () => { goTo('arena'); show('driving'); };
   // Switching app, locking the phone or taking a call pauses the game.
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
@@ -112,9 +134,11 @@ async function boot() {
   go.disabled = false;
   go.textContent = 'Race';
   $('free').hidden = false;
+  // A phone is too small to be the big screen for another phone.
+  $('joystick').hidden = Math.min(screen.width, screen.height) < 500;
   go.focus({ preventScroll: true });
   try { delete sessionStorage.refreshed; } catch { /* private browsing */ }
-  window.game = { sim, view }; // handy for tuning from the browser console
+  window.game = { sim, view, remote }; // handy for tuning from the browser console
 }
 
 blockZoom();

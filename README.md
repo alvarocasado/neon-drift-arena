@@ -19,6 +19,10 @@ Race three laps against three computer drivers, or take the arena to yourself in
 
 To drift, brake while you turn, let go of the brake, and keep steering into the slide. Straighten up to leave it.
 
+## Use a phone as the joystick
+
+Open the game on a tablet or laptop, press **Use phone as joystick** and scan the QR code with the phone. Both need internet to find each other, and it works best with both on the same wifi. The keyboard keeps working.
+
 ## Install it
 
 - **iPhone and iPad:** open the link in Safari, tap Share, then Add to Home Screen.
@@ -38,7 +42,8 @@ There is no build step. Serve the folder with any static server, for example `py
 - `src/hud.js`: race information, map and results
 - `src/view.js`: the drawing and both cameras
 - `src/input.js`: touch and keyboard
+- `src/remote.js` and `joystick/`: the game's end and the phone's end of the joystick. `src/link.js` is what they share.
 - `sw.js`: offline copy. Add new files to its list.
-- `vendor/`: Three.js 0.188.0 (MIT) and Rapier 0.21.0 (Apache 2.0)
+- `vendor/`: Three.js 0.188.0 (MIT), Rapier 0.21.0 (Apache 2.0), PeerJS (MIT) and qrcode-generator (MIT)
 
 Run the tests with `node --test`.

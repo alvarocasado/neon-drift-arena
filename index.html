@@ -71,6 +71,16 @@ addEventListener('error', (event) => {
   </div>
 </div>
 
+<div id="pair" class="cover" role="dialog" aria-labelledby="scan" hidden>
+  <div>
+    <h2 id="scan">Scan with your phone</h2>
+    <div id="qr"></div>
+    <p id="typed"></p>
+    <p id="link" role="status">Getting a code</p>
+    <button id="unpair" type="button">Back</button>
+  </div>
+</div>
+
 <div id="results" class="cover" role="dialog" aria-labelledby="won" hidden>
   <div>
     <h2 id="won"></h2>
@@ -89,6 +99,7 @@ addEventListener('error', (event) => {
     <p class="how forKeys">Drive with the arrow keys or WASD. Tap brake while you turn to start a drift, then keep steering into it to hold the slide. C changes the view, Esc pauses, R restarts.</p>
     <button id="go" class="main" type="button" disabled>Loading</button>
     <button id="free" type="button" hidden>Free drive</button>
+    <button id="joystick" type="button" hidden>Use phone as joystick</button>
     <p id="best"></p>
     <p id="why" hidden></p>
   </div>
