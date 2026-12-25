@@ -12,6 +12,30 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="Neon Drift">
+<script>
+// GitHub lets browsers keep files for ten minutes, so right after an update a browser can mix old
+// and new ones, and the game fails to start. Fetch every file again and reload, once.
+window.startFailed = async (error) => {
+  const say = (text) => { document.getElementById('go').textContent = text; };
+  let tried = true;
+  try { tried = sessionStorage.refreshed; sessionStorage.refreshed = 1; } catch {}
+  if (!tried && navigator.onLine) {
+    say('Updating');
+    const files = performance.getEntriesByType('resource').map((entry) => entry.name).filter((url) => url.startsWith(location.origin));
+    await Promise.allSettled([location.href, ...files].map((url) => fetch(url, { cache: 'reload' })));
+    location.reload();
+    return;
+  }
+  say('The game could not start');
+  const why = document.getElementById('why');
+  why.textContent = `Reload the page to try again. Details: ${error?.message || error}`;
+  why.hidden = false;
+};
+// Script files that don't fit together fail before any of our code runs.
+addEventListener('error', (event) => {
+  if (!window.game) window.startFailed(event.error || event.message || `Could not load ${event.target.src || event.target.href}`);
+}, true);
+</script>
 <link rel="stylesheet" href="style.css">
 <link rel="modulepreload" href="src/main.js">
 <link rel="modulepreload" href="vendor/three.module.js">
@@ -51,6 +75,7 @@
     <p class="how forTouch">Slide your left thumb to steer. The car drives itself forward. Hold Brake while you turn to start a drift, let go, and keep steering into it to hold the slide.</p>
     <p class="how forKeys">Drive with the arrow keys or WASD. Tap brake while you turn to start a drift, then keep steering into it to hold the slide. C changes the view, Esc pauses, R restarts.</p>
     <button id="go" class="main" type="button" disabled>Loading</button>
+    <p id="why" hidden></p>
   </div>
 </div>
 
