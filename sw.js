@@ -5,8 +5,9 @@ const VERSION = 'v1';
 const CACHE = `neon-drift-arena-${VERSION}`;
 const FILES = [
   './', 'style.css', 'manifest.webmanifest',
-  'src/main.js', 'src/sim.js', 'src/car.js', 'src/arena.js', 'src/track.js', 'src/driver.js', 'src/hud.js', 'src/view.js', 'src/input.js',
-  'vendor/three.module.js', 'vendor/three.core.js', 'vendor/rapier.mjs',
+  'src/main.js', 'src/sim.js', 'src/car.js', 'src/arena.js', 'src/track.js', 'src/driver.js', 'src/hud.js', 'src/remote.js', 'src/link.js',
+  'joystick/', 'joystick/phone.js', 'src/view.js', 'src/input.js',
+  'vendor/three.module.js', 'vendor/three.core.js', 'vendor/rapier.mjs', 'vendor/peerjs.min.js', 'vendor/qrcode.js',
   'icons/icon-192.png', 'icons/icon-512.png',
 ];
 
@@ -33,7 +34,7 @@ self.addEventListener('fetch', (event) => {
     if (saved && url.pathname.includes('/vendor/')) return saved;
     try {
       const fresh = await fetch(request.url, { cache: 'no-cache' });
-      if (fresh.ok) await cache.put(request, fresh.clone());
+      if (fresh.ok) await cache.put(url.origin + url.pathname, fresh.clone()); // without ?s=, so each code isn't kept
       return fresh;
     } catch (error) {
       if (saved) return saved;

@@ -1,34 +1,13 @@
 // Everything that can drive the car ends up in one shape: { steer, throttle, brake }.
-// The phone joystick will be one more source that fills in the same shape.
+// The keyboard, the thumbs on the glass and the phone joystick all fill in the same shape.
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-export function createInput({ stick, brake, touchLayer, onCamera, onReset, onPause }) {
-  const keys = new Set();
+// The thumb stick and brake button. onChange hears about every move as it happens.
+export function createThumbs({ stick, brake, onChange = () => {} }) {
   const touch = { steer: 0, brake: false };
-  let mode = matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys';
-  let keySteer = 0, active = false;
 
-  const setMode = (next) => {
-    mode = next;
-    touchLayer.hidden = !active || mode !== 'touch';
-  };
-
-  // Keyboard
-  const used = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyA', 'KeyD', 'KeyW', 'KeyS'];
-  addEventListener('keydown', (e) => {
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
-    if (used.includes(e.code)) {
-      e.preventDefault();
-      keys.add(e.code);
-      if (mode !== 'keys') setMode('keys');
-    } else if (!e.repeat && e.code === 'KeyC') onCamera();
-    else if (!e.repeat && e.code === 'KeyR') onReset();
-    else if (!e.repeat && (e.code === 'Escape' || e.code === 'KeyP')) onPause();
-  });
-  addEventListener('keyup', (e) => keys.delete(e.code));
-
-  // Thumb stick: it appears wherever the thumb lands, and only left and right matter.
+  // The stick appears wherever the thumb lands, and only left and right matter.
   const [ring, knob] = stick.children;
   const reach = 58;
   let finger = null, fromX = 0, fromY = 0;
@@ -39,6 +18,7 @@ export function createInput({ stick, brake, touchLayer, onCamera, onReset, onPau
     const x = Math.min(130, stick.clientWidth / 2), y = stick.clientHeight - 108;
     place(ring, x, y);
     place(knob, x, y);
+    onChange();
   };
   stick.addEventListener('pointerdown', (e) => {
     if (finger !== null) return;
@@ -57,34 +37,66 @@ export function createInput({ stick, brake, touchLayer, onCamera, onReset, onPau
     const past = Math.max(0, Math.abs(pull) - 0.08) / 0.92;
     touch.steer = Math.sign(pull) * past ** 1.25;
     place(knob, fromX + pull * reach, fromY);
+    onChange();
   });
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
     stick.addEventListener(type, (e) => { if (e.pointerId === finger) rest(); });
   }
 
-  const press = (on) => { touch.brake = on; brake.classList.toggle('on', on); };
+  const press = (on) => { touch.brake = on; brake.classList.toggle('on', on); onChange(); };
   brake.addEventListener('pointerdown', (e) => { brake.setPointerCapture(e.pointerId); press(true); });
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) brake.addEventListener(type, () => press(false));
 
-  // Coming back to touch after using a keyboard on an iPad.
-  addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch' && mode !== 'touch') { setMode('touch'); rest(); } });
+  return { touch, rest, release() { rest(); press(false); } };
+}
 
-  const release = () => { keys.clear(); rest(); press(false); };
+// remote is the phone joystick: { on, steer, brake }. See remote.js.
+export function createInput({ stick, brake, touchLayer, remote, onCamera, onReset, onPause }) {
+  const keys = new Set();
+  let mode = matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys';
+  let keySteer = 0, active = false;
+
+  const setMode = (next) => {
+    mode = next;
+    touchLayer.hidden = !active || mode !== 'touch' || remote.on;
+  };
+
+  // Keyboard
+  const used = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyA', 'KeyD', 'KeyW', 'KeyS'];
+  addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (used.includes(e.code)) {
+      if (active) e.preventDefault();
+      keys.add(e.code);
+      if (mode !== 'keys') setMode('keys');
+    } else if (!e.repeat && e.code === 'KeyC') onCamera();
+    else if (!e.repeat && e.code === 'KeyR') onReset();
+    else if (!e.repeat && (e.code === 'Escape' || e.code === 'KeyP')) onPause();
+  });
+  addEventListener('keyup', (e) => keys.delete(e.code));
+
+  const thumbs = createThumbs({ stick, brake });
+  // Coming back to touch after using a keyboard on an iPad.
+  addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch' && mode !== 'touch') { setMode('touch'); thumbs.rest(); } });
+
+  const release = () => { keys.clear(); thumbs.release(); };
   addEventListener('blur', release);
   document.addEventListener('visibilitychange', () => { if (document.hidden) release(); });
-  addEventListener('resize', rest);
+  addEventListener('resize', thumbs.rest);
   addEventListener('contextmenu', (e) => e.preventDefault());
 
+  const auto = ({ steer, brake: braking }) => ({ steer, throttle: braking ? 0 : 1, brake: braking ? 1 : 0 });
   return {
     // The controls show only while driving.
     show(on) {
       if (on !== active) { keySteer = 0; release(); }
       active = on;
       setMode(mode);
-      rest();
+      thumbs.rest();
     },
     read(dt) {
-      if (mode === 'touch') return { steer: touch.steer, throttle: touch.brake ? 0 : 1, brake: touch.brake ? 1 : 0 };
+      if (remote.on && !keys.size) return auto(remote); // the keyboard still works while a phone is connected
+      if (mode === 'touch') return auto(thumbs.touch);
       const down = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0);
       const want = down('ArrowRight', 'KeyD') - down('ArrowLeft', 'KeyA');
       // Keys are all or nothing, so ease into full steering and let taps be gentle.
