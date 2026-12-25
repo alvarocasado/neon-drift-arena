@@ -94,3 +94,27 @@ export function createInput({ stick, brake, touchLayer, onCamera, onReset, onPau
     },
   };
 }
+
+// Two thumbs on the glass look like a pinch, and Safari zooms the page even where the styles
+// say not to. Cancel the touches themselves, but let menus scroll and buttons be tapped.
+export function blockZoom() {
+  const own = { passive: false }; // Safari ignores preventDefault without this
+  const stop = (e) => { if (e.cancelable) e.preventDefault(); };
+  document.addEventListener('touchstart', (e) => { if (!e.target.closest('.cover, #tools')) stop(e); }, own);
+  document.addEventListener('touchmove', (e) => { if (e.touches.length > 1 || !e.target.closest('.cover')) stop(e); }, own);
+  for (const type of ['gesturestart', 'gesturechange', 'gestureend', 'dblclick']) document.addEventListener(type, stop, own);
+
+  // If the page is zoomed in anyway, setting the viewport again puts it back.
+  const meta = document.querySelector('meta[name=viewport]'), usual = meta.content;
+  let turn = 0;
+  visualViewport?.addEventListener('resize', () => {
+    if (visualViewport.scale > 1.01) meta.content = `${usual},minimum-scale=1${(turn ^= 1) ? '' : '.0'}`;
+  });
+}
+
+// Runs as soon as a finger lands. A normal click may never come while the other thumb is steering.
+export function onPress(button, act) {
+  let last = -1e9;
+  button.addEventListener('pointerdown', (e) => { if (!e.button) { last = e.timeStamp; act(); } });
+  button.addEventListener('click', (e) => { if (e.timeStamp - last > 800) act(); button.blur(); });
+}

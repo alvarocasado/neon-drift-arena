@@ -1,7 +1,7 @@
 import RAPIER from '../vendor/rapier.mjs';
 import { createSim, STEP } from './sim.js';
 import { createView } from './view.js';
-import { createInput } from './input.js';
+import { createInput, blockZoom, onPress } from './input.js';
 
 const $ = (id) => document.getElementById(id);
 const go = $('go');
@@ -40,8 +40,8 @@ async function boot() {
     stick: $('stick'), brake: $('brake'), touchLayer: $('touch'), onCamera: changeCamera, onReset: restart,
     onPause: () => (state === 'paused' ? show('driving') : pause()),
   });
-  $('camera').onclick = (e) => { changeCamera(); e.currentTarget.blur(); };
-  $('pause').onclick = pause;
+  onPress($('camera'), changeCamera);
+  onPress($('pause'), pause);
   $('resume').onclick = () => show('driving');
   $('restart').onclick = restart;
   $('exit').onclick = () => { startAgain(); show('start'); };
@@ -92,6 +92,7 @@ async function boot() {
   window.game = { sim, view }; // handy for tuning from the browser console
 }
 
+blockZoom();
 boot().catch((error) => {
   console.error(error);
   window.startFailed(error);
