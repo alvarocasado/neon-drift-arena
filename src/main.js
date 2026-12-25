@@ -10,21 +10,43 @@ async function boot() {
   await RAPIER.init();
   const sim = createSim(RAPIER);
   const view = createView($('view'), sim);
-  let playing = false;
+  let state = 'start'; // start, driving or paused
 
-  const changeCamera = () => {
-    if (playing) $('camera').textContent = view.toggle() === 'top' ? 'Chase view' : 'Top view';
+  const show = (next) => {
+    state = next;
+    $('start').hidden = state !== 'start';
+    $('menu').hidden = state !== 'paused';
+    $('hud').hidden = state !== 'driving';
+    input.show(state === 'driving');
+    if (state === 'driving') document.activeElement?.blur(); // so the keyboard keeps driving the car
+    else $(state === 'paused' ? 'resume' : 'go').focus({ preventScroll: true });
   };
-  const restart = () => {
-    if (!playing) return;
+  const changeCamera = () => {
+    if (state === 'driving') $('camera').textContent = view.toggle() === 'top' ? 'Chase view' : 'Top view';
+  };
+  const startAgain = () => {
     sim.reset();
     prev = now = sim.pose();
+    left = 0;
     view.restart();
   };
-  const input = createInput({ stick: $('stick'), brake: $('brake'), touchLayer: $('touch'), onCamera: changeCamera, onReset: restart });
-  // Let go of the button afterwards, so the keyboard keeps driving the car.
+  const restart = () => {
+    if (state === 'start') return;
+    startAgain();
+    show('driving');
+  };
+  const pause = () => { if (state === 'driving') show('paused'); };
+  const input = createInput({
+    stick: $('stick'), brake: $('brake'), touchLayer: $('touch'), onCamera: changeCamera, onReset: restart,
+    onPause: () => (state === 'paused' ? show('driving') : pause()),
+  });
   $('camera').onclick = (e) => { changeCamera(); e.currentTarget.blur(); };
-  $('reset').onclick = (e) => { restart(); e.currentTarget.blur(); };
+  $('pause').onclick = pause;
+  $('resume').onclick = () => show('driving');
+  $('restart').onclick = restart;
+  $('exit').onclick = () => { startAgain(); show('start'); };
+  // Switching app, locking the phone or taking a call pauses the game.
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
   let prev = sim.pose(), now = prev, left = 0, last = 0, quiet = 0;
   const shown = {};
@@ -34,8 +56,8 @@ async function boot() {
   const frame = (time) => {
     const real = last ? (time - last) / 1000 : 0;
     last = time;
-    const dt = Math.min(real, 0.05);
-    const drive = playing ? input.read(dt) : idle;
+    const dt = state === 'paused' ? 0 : Math.min(real, 0.05);
+    const drive = state === 'driving' ? input.read(dt) : idle;
 
     left += dt;
     quiet -= dt;
@@ -53,7 +75,7 @@ async function boot() {
     const t = left / STEP;
     const turn = Math.atan2(Math.sin(now.heading - prev.heading), Math.cos(now.heading - prev.heading));
     view.draw({ x: prev.x + (now.x - prev.x) * t, z: prev.z + (now.z - prev.z) * t, heading: prev.heading + turn * t }, drive, dt);
-    view.pace(real);
+    if (state !== 'paused') view.pace(real);
 
     write('kmh', String(Math.round(Math.hypot(sim.car.vx, sim.car.vz) * 3.6)));
     write('driftNow', sim.driftTime > 0.4 ? `${sim.driftTime.toFixed(1)} s` : '');
@@ -64,13 +86,7 @@ async function boot() {
 
   go.disabled = false;
   go.textContent = 'Drive';
-  go.onclick = () => {
-    playing = true;
-    $('start').hidden = true;
-    $('hud').hidden = false;
-    go.blur();
-    input.show();
-  };
+  go.onclick = () => show('driving');
   go.focus({ preventScroll: true });
   window.game = { sim, view }; // handy for tuning from the browser console
 }

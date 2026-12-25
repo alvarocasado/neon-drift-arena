@@ -3,15 +3,15 @@
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-export function createInput({ stick, brake, touchLayer, onCamera, onReset }) {
+export function createInput({ stick, brake, touchLayer, onCamera, onReset, onPause }) {
   const keys = new Set();
   const touch = { steer: 0, brake: false };
   let mode = matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys';
-  let keySteer = 0;
+  let keySteer = 0, active = false;
 
   const setMode = (next) => {
     mode = next;
-    touchLayer.hidden = mode !== 'touch';
+    touchLayer.hidden = !active || mode !== 'touch';
   };
 
   // Keyboard
@@ -24,6 +24,7 @@ export function createInput({ stick, brake, touchLayer, onCamera, onReset }) {
       if (mode !== 'keys') setMode('keys');
     } else if (!e.repeat && e.code === 'KeyC') onCamera();
     else if (!e.repeat && e.code === 'KeyR') onReset();
+    else if (!e.repeat && (e.code === 'Escape' || e.code === 'KeyP')) onPause();
   });
   addEventListener('keyup', (e) => keys.delete(e.code));
 
@@ -75,7 +76,13 @@ export function createInput({ stick, brake, touchLayer, onCamera, onReset }) {
   addEventListener('contextmenu', (e) => e.preventDefault());
 
   return {
-    show() { setMode(mode); rest(); },
+    // The controls show only while driving.
+    show(on) {
+      if (on !== active) { keySteer = 0; release(); }
+      active = on;
+      setMode(mode);
+      rest();
+    },
     read(dt) {
       if (mode === 'touch') return { steer: touch.steer, throttle: touch.brake ? 0 : 1, brake: touch.brake ? 1 : 0 };
       const down = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0);
