@@ -2,39 +2,55 @@ import RAPIER from '../vendor/rapier.mjs';
 import { createSim, STEP } from './sim.js';
 import { createView } from './view.js';
 import { createInput, blockZoom, onPress } from './input.js';
+import { createHud } from './hud.js';
 
 const $ = (id) => document.getElementById(id);
 const go = $('go');
 
 async function boot() {
   await RAPIER.init();
-  const sim = createSim(RAPIER);
-  const view = createView($('view'), sim);
-  let state = 'start'; // start, driving or paused
+  const sims = {}; // each place is built the first time you go there
+  const view = createView($('view'));
+  const hud = createHud();
+  let sim, prev, now, left = 0, last = 0, quiet = 0, after = 0;
+  let state = 'start'; // start, driving, paused or finished
 
+  const poses = () => sim.racers.map((r) => sim.pose(r));
+  const startAgain = () => {
+    sim.reset();
+    prev = now = poses();
+    left = after = 0;
+    view.restart();
+  };
+  const goTo = (place) => {
+    if (sim?.place !== place) {
+      sim = sims[place] ??= createSim(RAPIER, place);
+      view.load(sim);
+      hud.enter(sim);
+      if (window.game) window.game.sim = sim;
+    }
+    startAgain();
+  };
+
+  const screens = { start: ['start', 'go'], paused: ['menu', 'resume'], finished: ['results', 'again'] };
   const show = (next) => {
     state = next;
-    $('start').hidden = state !== 'start';
-    $('menu').hidden = state !== 'paused';
+    for (const [name, [id]] of Object.entries(screens)) $(id).hidden = state !== name;
     $('hud').hidden = state !== 'driving';
     input.show(state === 'driving');
     if (state === 'driving') document.activeElement?.blur(); // so the keyboard keeps driving the car
-    else $(state === 'paused' ? 'resume' : 'go').focus({ preventScroll: true });
+    else $(screens[state][1]).focus({ preventScroll: true });
+    if (state === 'start') hud.showBest();
   };
   const changeCamera = () => {
     if (state === 'driving') $('camera').textContent = view.toggle() === 'top' ? 'Chase view' : 'Top view';
-  };
-  const startAgain = () => {
-    sim.reset();
-    prev = now = sim.pose();
-    left = 0;
-    view.restart();
   };
   const restart = () => {
     if (state === 'start') return;
     startAgain();
     show('driving');
   };
+  const exit = () => { goTo('track'); show('start'); };
   const pause = () => { if (state === 'driving') show('paused'); };
   const input = createInput({
     stick: $('stick'), brake: $('brake'), touchLayer: $('touch'), onCamera: changeCamera, onReset: restart,
@@ -43,20 +59,20 @@ async function boot() {
   onPress($('camera'), changeCamera);
   onPress($('pause'), pause);
   $('resume').onclick = () => show('driving');
-  $('restart').onclick = restart;
-  $('exit').onclick = () => { startAgain(); show('start'); };
+  $('restart').onclick = $('again').onclick = restart;
+  $('exit').onclick = $('leave').onclick = exit;
+  go.onclick = () => { goTo('track'); show('driving'); };
+  $('free').onclick = () => { goTo('arena'); show('driving'); };
   // Switching app, locking the phone or taking a call pauses the game.
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
-  let prev = sim.pose(), now = prev, left = 0, last = 0, quiet = 0;
-  const shown = {};
-  const write = (id, text) => { if (shown[id] !== text) $(id).textContent = shown[id] = text; };
   const idle = { steer: 0, throttle: 0, brake: 0 };
 
   const frame = (time) => {
     const real = last ? (time - last) / 1000 : 0;
     last = time;
-    const dt = state === 'paused' ? 0 : Math.min(real, 0.05);
+    const moving = state === 'driving' || state === 'finished';
+    const dt = moving ? Math.min(real, 0.05) : 0;
     const drive = state === 'driving' ? input.read(dt) : idle;
 
     left += dt;
@@ -64,29 +80,38 @@ async function boot() {
     while (left >= STEP) {
       prev = now;
       sim.step(drive);
-      now = sim.pose();
+      now = poses();
       left -= STEP;
       if (sim.bump > 1.2) {
         view.jolt(sim.bump);
-        if (sim.bump > 3 && quiet <= 0) { view.burst(now.x, now.z); quiet = 0.3; }
+        if (sim.bump > 3 && quiet <= 0) { view.burst(now[0].x, now[0].z); quiet = 0.3; }
       }
     }
     // Draw between the last two steps, so the motion is smooth at any screen refresh rate.
     const t = left / STEP;
-    const turn = Math.atan2(Math.sin(now.heading - prev.heading), Math.cos(now.heading - prev.heading));
-    view.draw({ x: prev.x + (now.x - prev.x) * t, z: prev.z + (now.z - prev.z) * t, heading: prev.heading + turn * t }, drive, dt);
-    if (state !== 'paused') view.pace(real);
+    view.draw(now.map((b, i) => {
+      const a = prev[i], turn = Math.atan2(Math.sin(b.heading - a.heading), Math.cos(b.heading - a.heading));
+      return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, heading: a.heading + turn * t };
+    }), drive.brake > 0, dt);
+    if (moving) view.pace(real);
 
-    write('kmh', String(Math.round(Math.hypot(sim.car.vx, sim.car.vz) * 3.6)));
-    write('driftNow', sim.driftTime > 0.4 ? `${sim.driftTime.toFixed(1)} s` : '');
-    write('driftBest', sim.bestDrift > 0.4 ? `Longest drift ${sim.bestDrift.toFixed(1)} s` : '');
+    if (state === 'driving') hud.draw(sim);
+    if (state === 'finished') hud.results(sim);
+    // Let the finish sink in for a moment before the results cover it.
+    if (state === 'driving' && sim.racers[0].finish && (after += dt) > 1.2) {
+      hud.save(sim);
+      hud.results(sim);
+      show('finished');
+    }
     requestAnimationFrame(frame);
   };
-  requestAnimationFrame(frame);
 
+  goTo('track');
+  hud.showBest();
+  requestAnimationFrame(frame);
   go.disabled = false;
-  go.textContent = 'Drive';
-  go.onclick = () => show('driving');
+  go.textContent = 'Race';
+  $('free').hidden = false;
   go.focus({ preventScroll: true });
   try { delete sessionStorage.refreshed; } catch { /* private browsing */ }
   window.game = { sim, view }; // handy for tuning from the browser console

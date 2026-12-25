@@ -4,7 +4,7 @@ A neon car game that runs in the browser on a phone, tablet or laptop.
 
 **Play:** https://alvarocasado.github.io/neon-drift-arena/
 
-This is the driving test: one car, an arena with pillars to drift around, and things to ram.
+Race three laps against three computer drivers, or take the arena to yourself in free drive.
 
 ## Controls
 
@@ -31,8 +31,11 @@ After the first visit it also opens without internet.
 There is no build step. Serve the folder with any static server, for example `python3 -m http.server`, and open it. GitHub Pages publishes the `main` branch as it is.
 
 - `src/car.js`: how the car drives and drifts. The numbers to tune are at the top.
-- `src/arena.js`: the walls, pillars and loose things
-- `src/sim.js`: the game without any drawing
+- `src/arena.js`: the free drive arena
+- `src/track.js`: the race track. Its shape is the list of points at the top.
+- `src/driver.js`: the computer drivers and how good each one is
+- `src/sim.js`: the game and race rules without any drawing
+- `src/hud.js`: race information, map and results
 - `src/view.js`: the drawing and both cameras
 - `src/input.js`: touch and keyboard
 - `sw.js`: offline copy. Add new files to its list.
