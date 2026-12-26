@@ -103,9 +103,8 @@ addEventListener('error', (event) => {
 <div id="start" class="cover">
   <div>
     <h1>Neon Drift Arena</h1>
+    <div id="modes" class="carousel"></div>
     <button id="go" class="main" type="button" disabled>Loading</button>
-    <button id="arena" type="button" hidden>Arena</button>
-    <button id="free" type="button" hidden>Free drive</button>
     <button id="joystick" type="button" hidden>Use phone as joystick</button>
     <details>
       <summary>How to play</summary>
@@ -120,12 +119,8 @@ addEventListener('error', (event) => {
 <div id="maps" class="cover" hidden>
   <div>
     <h2 id="pickPlace">Pick a map</h2>
-    <div class="carousel">
-      <div id="cards" class="cards"></div>
-      <div id="arenas" class="cards" hidden></div>
-      <button id="lastPlace" type="button" aria-label="Previous">‹</button>
-      <button id="nextPlace" type="button" aria-label="Next">›</button>
-    </div>
+    <div id="tracks" class="carousel"></div>
+    <div id="arenas" class="carousel" hidden></div>
     <button id="choose" class="main" type="button">Choose</button>
     <button id="toHome" type="button">Back</button>
   </div>
@@ -135,11 +130,7 @@ addEventListener('error', (event) => {
   <div>
     <h2>Pick a car</h2>
     <p id="going"></p>
-    <div class="pick" role="group" aria-label="Your car">
-      <button id="lastCar" type="button" aria-label="Previous car">‹</button>
-      <button id="car" type="button"></button>
-      <button id="nextCar" type="button" aria-label="Next car">›</button>
-    </div>
+    <div id="garage" class="carousel"></div>
     <button id="drive" class="main" type="button">Start</button>
     <button id="undo" type="button">Back</button>
   </div>
