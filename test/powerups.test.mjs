@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import RAPIER from '../vendor/rapier.mjs';
 import { createSim, STEP } from '../src/sim.js';
 import { placeCar } from '../src/car.js';
-import { TRACK } from '../src/track.js';
+import { trackOf } from '../src/track.js';
 import { ITEMS, POWER } from '../src/powerups.js';
 
 await RAPIER.init();
+const TRACK = trackOf('city');
 const idle = { steer: 0, throttle: 0, brake: 0 }, use = { ...idle, use: true };
 const luck = (seed = 3) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const speed = ({ car }) => { const v = car.body.linvel(); return Math.hypot(v.x, v.z); };
@@ -14,7 +15,7 @@ const run = (sim, input, seconds) => { for (let t = 0; t < seconds; t += STEP) s
 
 // A race with you behind one other car on the straight, both rolling, the rest far away.
 function chase(gap, item) {
-  const sim = createSim(RAPIER, 'track', luck()), [you, them] = sim.racers;
+  const sim = createSim(RAPIER, 'city', luck()), [you, them] = sim.racers;
   while (sim.clock < 0) sim.step(idle);
   const put = (r, i, v) => {
     const p = TRACK.list[i];
@@ -44,7 +45,7 @@ test('driving over a pick-up takes it, one at a time, and it comes back', () => 
 });
 
 test('all five kinds turn up, and holding the button uses only one', () => {
-  const sim = createSim(RAPIER, 'track', luck());
+  const sim = createSim(RAPIER, 'city', luck());
   assert.deepEqual([...new Set(sim.pickups.map((p) => p.kind))].sort(), Object.keys(ITEMS).sort());
   const free = createSim(RAPIER, 'arena', luck()), { gear } = free.racers[0];
   gear.item = 'oil';
@@ -95,7 +96,7 @@ test('oil makes a car slide, but not the one that dropped it', () => {
   const { sim, you, them } = chase(20, null);
   const p = them.car.body.translation(), h = them.car.heading;
   them.gear.item = 'oil';
-  sim.slicks.push({ x: p.x + Math.sin(h) * 8, z: p.z + Math.cos(h) * 8, by: you, life: 9, age: 5 });
+  sim.slicks.push({ x: p.x + Math.sin(h) * 8, z: p.z + Math.cos(h) * 8, by: you, at: them.at, life: 9, age: 5 });
   run(sim, idle, 0.6);
   assert.ok(them.gear.slide > 0 && them.car.wet < 1);
   run(sim, idle, 2);
@@ -118,7 +119,7 @@ test('an EMP scrambles cars close by and leaves the rest alone', () => {
 });
 
 test('three races of chaos stay in one piece', () => {
-  const rnd = luck(11), sim = createSim(RAPIER, 'track', rnd);
+  const rnd = luck(11), sim = createSim(RAPIER, 'city', rnd);
   let input = idle;
   for (let race = 0; race < 3; race++) {
     sim.reset();

@@ -1,7 +1,7 @@
 // The whole game without any drawing, so it can also run in tests.
 import { createCar, stepCar, placeCar, readHeading } from './car.js';
 import { buildArena, START } from './arena.js';
-import { buildTrack, grid, TRACK } from './track.js';
+import { buildTrack, grid, trace, trackOf } from './track.js';
 import { createWeapons, armed } from './weapons.js';
 import { createPowerups } from './powerups.js';
 import { clamp } from './math.js';
@@ -12,35 +12,37 @@ export const LAPS = 3;
 const COUNTDOWN = 3;
 const STANDING_START = 3; // seconds the first lap loses getting up to speed
 
-// place: 'arena' is free driving on your own, 'track' is a race against the computer drivers.
+// place: 'arena' is free driving on your own. The id of a map is a race there, against the computer drivers.
 export function createSim(RAPIER, place = 'arena', random = Math.random) {
   const world = new RAPIER.World({ x: 0, y: -14, z: 0 }); // a little heavy, so things land with a thud
   world.timestep = STEP;
-  const racing = place === 'track';
-  const ground = racing ? buildTrack(RAPIER, world) : buildArena(RAPIER, world);
+  const track = place === 'arena' ? null : trackOf(place), racing = Boolean(track);
+  const ground = racing ? buildTrack(RAPIER, world, track) : buildArena(RAPIER, world);
   // Your own driver only takes over after the finish, to roll the car to a stop.
   const seats = racing ? [{ name: 'You', share: 1, lane: 0, corner: 0.8 }, ...DRIVERS] : [{ name: 'You' }];
   // You start at the back, so there is always someone to catch.
-  const starts = racing ? [grid(DRIVERS.length), ...DRIVERS.map((_, i) => grid(i))] : [START];
+  const starts = racing ? [grid(track, DRIVERS.length), ...DRIVERS.map((_, i) => grid(track, i))] : [START];
   const racers = seats.map(({ name, share, lane, corner = share }, i) => ({
     name,
     car: createCar(RAPIER, world, starts[i]),
     start: starts[i],
-    driver: racing ? createDriver({ corner: LEVEL.start * corner, lane, share }) : null,
+    driver: racing ? createDriver({ track, corner: LEVEL.start * corner, lane, share }) : null,
     at: null, total: 0, lapStart: 0, bestLap: 0, finish: 0, laps: -1, gear: armed(),
   }));
   const you = racers[0], car = you.car;
 
+  const height = (at) => (at ? track.height(at) : 0); // of the road, which only rises for a bridge
+
   // Things that happened since the last time someone looked, for the drawing: shots, hits and sparks.
   const news = [];
-  const hear = (kind, what) => { if (news.length < 60) news.push({ ...what, kind }); };
-  const weapons = createWeapons({ place, racers, things: ground.things }, hear);
-  const power = createPowerups({ place, racers, things: ground.things, weapons, random }, hear);
+  const hear = (kind, what) => { if (news.length < 60) news.push({ y: height((what.at ? what : what.racer)?.at), ...what, kind }); };
+  const weapons = createWeapons({ track, racers, things: ground.things }, hear);
+  const power = createPowerups({ track, racers, things: ground.things, weapons, random }, hear);
 
   let drove = []; // the level of each of your laps in this race
   const sim = {
     news, shots: weapons.shots, pickups: power.pickups, missiles: power.missiles, slicks: power.slicks,
-    place, world, car, racers, things: ground.things,
+    place, track, height, world, car, racers, things: ground.things,
     driftTime: 0, bestDrift: 0,
     bump: 0,         // size of the knock in the latest step, as a change of speed in m/s
     clock: 0,        // race time in seconds, negative during the countdown
@@ -102,8 +104,8 @@ export function createSim(RAPIER, place = 'arena', random = Math.random) {
         Object.assign(r, { total: 0, lapStart: 0, bestLap: 0, finish: 0, laps: -1, gear: armed() });
         r.driver?.reset();
         if (racing) {
-          r.at = TRACK.locate(r.start.x, r.start.z);
-          r.total = r.at.along - TRACK.length; // behind the line, so the first crossing starts lap 1
+          r.at = trace(track, r.car);
+          r.total = r.at.along - track.length; // behind the line, so the first crossing starts lap 1
         }
       }
       weapons.clear();
@@ -116,9 +118,12 @@ export function createSim(RAPIER, place = 'arena', random = Math.random) {
 
     pose: (r = you) => {
       const p = r.car.body.translation();
-      return { x: p.x, z: p.z, heading: readHeading(r.car.body) };
+      const heading = readHeading(r.car.body);
+      if (!racing) return { x: p.x, y: 0, z: p.z, heading, climb: 0 };
+      const t = track.list[r.at.index], along = Math.sin(heading) * t.tx + Math.cos(heading) * t.tz;
+      return { x: p.x, y: height(r.at), z: p.z, heading, climb: Math.atan(track.slope(r.at) * along) };
     },
-    lap: (r = you) => clamp(Math.floor(r.total / TRACK.length) + 1, 1, LAPS),
+    lap: (r = you) => clamp(Math.floor(r.total / track.length) + 1, 1, LAPS),
     // First to last. Those who have finished keep their place.
     order: () => [...racers].sort((a, b) => (a.finish || Infinity) - (b.finish || Infinity) || b.total - a.total),
   };
@@ -142,7 +147,7 @@ export function createSim(RAPIER, place = 'arena', random = Math.random) {
   // Your last races set how good the drivers are, and that stays the same during a race.
   // Only your first race has nothing to go on, so there they move towards your level after each lap.
   function adapt(lap, opening) {
-    const yours = levelOf(opening ? lap - STANDING_START : lap);
+    const yours = levelOf(opening ? lap - STANDING_START : lap, track.laps);
     drove.push(yours);
     if (!sim.races.length) sim.setLevel(sim.level * clamp(1 + 0.6 * (yours / sim.level - 1), 0.85, 1.2));
     if (!you.finish) return;
@@ -154,14 +159,14 @@ export function createSim(RAPIER, place = 'arena', random = Math.random) {
 
   function follow() {
     for (const r of racers) {
-      const p = r.car.body.translation(), old = r.at;
-      r.at = TRACK.locate(p.x, p.z, old.index);
+      const old = r.at;
+      r.at = trace(track, r.car, old);
       let moved = r.at.along - old.along;
-      if (moved > TRACK.length / 2) moved -= TRACK.length;
-      if (moved < -TRACK.length / 2) moved += TRACK.length;
-      const lapBefore = Math.floor(r.total / TRACK.length);
+      if (moved > track.length / 2) moved -= track.length;
+      if (moved < -track.length / 2) moved += track.length;
+      const lapBefore = Math.floor(r.total / track.length);
       r.total += moved;
-      const lap = Math.floor(r.total / TRACK.length);
+      const lap = Math.floor(r.total / track.length);
       r.laps = Math.max(r.laps, lapBefore);
       if (lap > r.laps && !r.finish) { // a new lap, not rolling back and forth over the line
         r.laps = lap;
@@ -174,7 +179,7 @@ export function createSim(RAPIER, place = 'arena', random = Math.random) {
         r.lapStart = lap > 0 ? sim.clock : 0;
       }
     }
-    const t = TRACK.list[you.at.index], back = car.vx * t.tx + car.vz * t.tz < -3;
+    const t = track.list[you.at.index], back = car.vx * t.tx + car.vz * t.tz < -3;
     sim.wrongWay = back ? sim.wrongWay + STEP : 0;
   }
 

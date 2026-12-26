@@ -5,12 +5,13 @@ import { createView } from './view.js';
 import { createInput, blockZoom, onPress } from './input.js';
 import { createHud } from './hud.js';
 import { createRemote } from './remote.js';
+import { MAPS } from './maps.js';
 import { turnTo } from './math.js';
 import { $, kept, tab } from './page.js';
 import { createSound } from './sound.js';
 import { CARS, lineup } from './vehicles.js';
 
-const CAR_KEY = 'neon-drift-car';
+const CAR_KEY = 'neon-drift-car', MAP_KEY = 'neon-drift-map';
 const go = $('go');
 
 async function boot() {
@@ -26,6 +27,9 @@ async function boot() {
   let mine = Math.max(0, CARS.findIndex((c) => c.id === kept.get(CAR_KEY)));
   const handOut = () => lineup(CARS[mine].id, sim.racers.length).forEach(({ id, color }, i) => Object.assign(sim.racers[i], { vehicle: id, color }));
 
+  // The map you race on, remembered too
+  let where = Math.max(0, MAPS.findIndex((map) => map.id === kept.get(MAP_KEY)));
+
   const poses = () => sim.racers.map((r) => sim.pose(r));
   const startAgain = () => {
     sim.reset();
@@ -36,7 +40,7 @@ async function boot() {
   const goTo = (place) => {
     if (sim?.place !== place) {
       sim = sims[place] ??= createSim(RAPIER, place);
-      if (place === 'track') sim.setRaces(hud.races());
+      if (sim.track) sim.setRaces(hud.races());
       handOut();
       view.load(sim);
       hud.enter(sim);
@@ -47,11 +51,12 @@ async function boot() {
 
   const screens = { start: ['start', 'go'], paused: ['menu', 'resume'], finished: ['results', 'again'], pairing: ['pair', 'unpair'] };
   // What the phone joystick shows in each state: buttons that press the ones here.
-  const phoneButtons = { start: ['go', 'free', 'car'], paused: ['resume', 'restart', 'sound', 'exit'], finished: ['again', 'leave'], driving: ['camera', 'pause'], pairing: ['go', 'free'] };
+  const phoneButtons = { start: ['go', 'free', 'mapName', 'car'], paused: ['resume', 'restart', 'sound', 'exit'], finished: ['again', 'leave'], driving: ['camera', 'pause'], pairing: ['go', 'free'] };
+  const LABELS = { car: 'Car: ', mapName: 'Map: ' };
   const tellPhone = () => remote.show({
     driving: state === 'driving',
     title: { paused: 'Paused', finished: $('won').textContent }[state] ?? '',
-    buttons: phoneButtons[state].map((id) => [id, id === 'car' ? `Car: ${$(id).textContent}` : $(id).textContent]),
+    buttons: phoneButtons[state].map((id) => [id, (LABELS[id] ?? '') + $(id).textContent]),
   });
   const show = (next) => {
     state = next;
@@ -62,7 +67,7 @@ async function boot() {
     if (state === 'driving') document.activeElement?.blur(); // so the keyboard keeps driving the car
     else $(screens[state][1]).focus({ preventScroll: true });
     view.show(state === 'start' || state === 'pairing');
-    if (state === 'start') hud.showBest();
+    if (state === 'start') hud.showBest(sim.place);
     tellPhone();
   };
   const changeCamera = () => {
@@ -74,7 +79,7 @@ async function boot() {
     startAgain();
     show('driving');
   };
-  const exit = () => { goTo('track'); show('start'); };
+  const exit = () => { goTo(MAPS[where].id); show('start'); };
   const pause = () => { if (state === 'driving') show('paused'); };
   const remote = createRemote({
     onPress: (id) => { used = performance.now(); if (phoneButtons[state].includes(id)) $(id).click(); },
@@ -98,7 +103,7 @@ async function boot() {
   nameSound();
   $('sound').onclick = () => { sound.toggle(); nameSound(); tellPhone(); };
   $('exit').onclick = $('leave').onclick = exit;
-  go.onclick = () => { goTo('track'); show('driving'); };
+  go.onclick = () => { goTo(MAPS[where].id); show('driving'); };
   $('joystick').onclick = () => { show('pairing'); remote.open(); };
   const nameCar = () => {
     $('car').textContent = CARS[mine].name;
@@ -114,6 +119,20 @@ async function boot() {
   };
   $('car').onclick = $('nextCar').onclick = () => changeCar(1);
   $('lastCar').onclick = () => changeCar(-1);
+  const nameMap = () => {
+    $('mapName').textContent = MAPS[where].name;
+    $('mapName').setAttribute('aria-label', `Map: ${MAPS[where].name}. Next map`);
+  };
+  const changeMap = (by) => {
+    where = (where + by + MAPS.length) % MAPS.length;
+    kept.set(MAP_KEY, MAPS[where].id);
+    nameMap();
+    goTo(MAPS[where].id);
+    hud.showBest(sim.place);
+    tellPhone();
+  };
+  $('mapName').onclick = $('nextMap').onclick = () => changeMap(1);
+  $('lastMap').onclick = () => changeMap(-1);
   $('unpair').onclick = () => show('start');
   $('free').onclick = () => { goTo('arena'); show('driving'); };
   // Switching app, locking the phone or taking a call pauses the game.
@@ -134,28 +153,28 @@ async function boot() {
       now = poses();
       left -= STEP;
       if (sim.bump > 1.2) view.jolt(sim.bump);
-      if (sim.bump > 3 && quiet <= 0) { sound.bump(sim.bump); view.burst(now[0].x, now[0].z); quiet = 0.3; }
+      if (sim.bump > 3 && quiet <= 0) { sound.bump(sim.bump); view.burst(now[0].x, now[0].y, now[0].z); quiet = 0.3; }
     }
   };
 
   // Show and sound what just happened in the game.
   const react = () => {
     for (const event of sim.news.splice(0)) {
-      const { kind, x, z, racer, item } = event, you = racer === sim.racers[0];
+      const { kind, x, y, z, racer, item } = event, you = racer === sim.racers[0];
       sound.hear(event, sim);
       if (kind === 'hit') {
-        view.burst(x, z);
+        view.burst(x, y, z);
         if (you) { view.jolt(8); hud.hurt(); }
-      } else if (kind === 'spark' || kind === 'burst' || kind === 'block') view.spark(x, z);
-      else if (kind === 'use' && item === 'emp') view.wave(x, z);
+      } else if (kind === 'spark' || kind === 'burst' || kind === 'block') view.spark(x, y, z);
+      else if (kind === 'use' && item === 'emp') view.wave(x, y, z);
       else if (kind === 'jam' && you) hud.hurt();
     }
   };
 
   // Where everyone is between the last two steps, so the motion is smooth at any screen refresh rate.
   const between = (t) => now.map((b, i) => {
-    const a = prev[i];
-    return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, heading: a.heading + turnTo(a.heading, b.heading) * t };
+    const a = prev[i], mix = (key) => a[key] + (b[key] - a[key]) * t;
+    return { x: mix('x'), y: mix('y'), z: mix('z'), climb: mix('climb'), heading: a.heading + turnTo(a.heading, b.heading) * t };
   });
 
   const frame = (time) => {
@@ -185,14 +204,15 @@ async function boot() {
     requestAnimationFrame(frame);
   };
 
-  goTo('track');
+  goTo(MAPS[where].id);
   nameCar();
+  nameMap();
   view.show(true);
-  hud.showBest();
+  hud.showBest(sim.place);
   requestAnimationFrame(frame);
   go.disabled = false;
   go.textContent = 'Race';
-  $('free').hidden = $('garage').hidden = false;
+  $('free').hidden = $('choose').hidden = false;
   // A phone is too small to be the big screen for another phone.
   $('joystick').hidden = Math.min(screen.width, screen.height) < 500;
   go.focus({ preventScroll: true });

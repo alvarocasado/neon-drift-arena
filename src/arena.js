@@ -68,10 +68,13 @@ function layout() {
   return list;
 }
 
+// Things only bump into each other when they share a deck: 1 is on a bridge, 2 is under it, 3 is both.
+export const decks = (deck) => (deck << 16) | deck;
+
 // Taller than they look, so nothing gets knocked over them.
 export function pushWall(RAPIER, world, w) {
   world.createCollider(
-    RAPIER.ColliderDesc.cuboid(w.hx, 12, w.hz).setTranslation(w.x, 12, w.z).setRotation(facing(w.turn)).setFriction(0.1).setRestitution(0.4),
+    RAPIER.ColliderDesc.cuboid(w.hx, 12, w.hz).setTranslation(w.x, 12, w.z).setRotation(facing(w.turn)).setFriction(0.1).setRestitution(0.4).setCollisionGroups(decks(w.deck ?? 3)),
   );
 }
 

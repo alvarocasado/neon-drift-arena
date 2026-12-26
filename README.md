@@ -6,6 +6,8 @@ A neon car game that runs in the browser on a phone, tablet or laptop.
 
 Race three laps against three computer drivers, or take the arena to yourself in free drive.
 
+Pick a map before each race: City Loop, or one of three along Miami Beach at night. Ocean Sprint is fast, Palm Twist is full of bends, and Sunset Bridge crosses over itself. The game keeps your best times for each.
+
 ## Controls
 
 | | Touch | Keyboard |
@@ -47,8 +49,9 @@ There is no build step. Serve the folder with any static server, for example `py
 
 - `src/car.js`: how the car drives and drifts. The numbers to tune are at the top.
 - `src/arena.js`: the free drive arena
-- `src/track.js`: the race track. Its shape is the list of points at the top.
-- `src/driver.js`: the computer drivers. They follow a level set by your last five races, the newest counting most (your first race adjusts lap by lap). If the track or car changes, measure `LAPS_AT` again.
+- `src/maps.js`: the four maps. Each is a list of points the road runs through, with its pick-up spots, look and lap times.
+- `src/track.js`: turns a map into a road with walls, and tells where on it a car is. A bridge is only drawn high: the cars drive on flat ground, and those on it and under it can't touch.
+- `src/driver.js`: the computer drivers. They follow a level set by your last five races, the newest counting most (your first race adjusts lap by lap). If a map or the car changes, measure the map's `laps` again (see below).
 - `src/weapons.js`: the gun and the boost. The numbers to tune are at the top.
 - `src/powerups.js`: the pick-ups and what each does. The numbers to tune are at the top.
 - `src/vehicles.js`: the four vehicles, as lists of points. They are our own designs, and they all drive the same.
@@ -57,11 +60,13 @@ There is no build step. Serve the folder with any static server, for example `py
 - `src/awake.js`: keeps the screen on while playing
 - `src/sim.js`: the game and race rules without any drawing
 - `src/hud.js`: race information, map and results
-- `src/view.js`: puts the picture together, and both cameras. `src/scenery.js` has the places and the city, `src/effects.js` what comes and goes (shots, trails, smoke, power-ups), and `src/paint.js` the colours and glowing materials they share.
+- `src/view.js`: puts the picture together, and both cameras. `src/scenery.js` has the roads, the bridge and the city, `src/beach.js` Miami Beach at night with its made-up hotels, `src/effects.js` what comes and goes (shots, trails, smoke, power-ups), and `src/paint.js` the colours and glowing materials they share.
 - `src/math.js`, `src/page.js`: small helpers
 - `src/input.js`: touch and keyboard
 - `src/remote.js` and `joystick/`: the game's end and the phone's end of the joystick. `src/link.js` is what they share.
 - `sw.js`: offline copy. Add new files to its list.
 - `vendor/`: Three.js 0.188.0 (MIT), Rapier 0.21.0 (Apache 2.0), PeerJS (MIT) and qrcode-generator (MIT)
+
+**To add a map:** give it points, pick-up spots and a look in `src/maps.js`, run `node tools/measure-laps.mjs <map id>`, copy its line in as `laps`, and run the tests. They check that the road is sound and that all four cars finish.
 
 Run the tests with `node --test`.

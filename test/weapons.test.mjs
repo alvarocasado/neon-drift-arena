@@ -3,17 +3,18 @@ import assert from 'node:assert/strict';
 import RAPIER from '../vendor/rapier.mjs';
 import { createSim, STEP } from '../src/sim.js';
 import { placeCar } from '../src/car.js';
-import { TRACK } from '../src/track.js';
+import { trackOf } from '../src/track.js';
 import { BOOST, GUN } from '../src/weapons.js';
 
 await RAPIER.init();
+const TRACK = trackOf('city');
 const idle = { steer: 0, throttle: 0, brake: 0 };
 const speed = ({ car }) => Math.hypot(car.vx, car.vz);
 const run = (sim, input, seconds) => { for (let t = 0; t < seconds; t += STEP) sim.step(input); };
 
 // You straight behind another car on the straight, both at the same speed, everyone else far away.
 function chase(gap = 14) {
-  const sim = createSim(RAPIER, 'track'), [you, them] = sim.racers;
+  const sim = createSim(RAPIER, 'city'), [you, them] = sim.racers;
   while (sim.clock < 0) sim.step(idle);
   const put = (r, i, v) => {
     const p = TRACK.list[i];
@@ -44,7 +45,7 @@ test('a hit slows a car and shoves it aside, and it is safe for a moment after',
 });
 
 test('shots stop at the walls and run out', () => {
-  const sim = createSim(RAPIER, 'track');
+  const sim = createSim(RAPIER, 'city');
   while (sim.clock < -STEP * 2) sim.step({ ...idle, fire: true });
   assert.equal(sim.shots.length, 0, 'nobody fires during the countdown');
   while (sim.clock < 0) sim.step(idle);
@@ -87,7 +88,7 @@ test('boost makes the car quicker, runs out, and refills as you drive but not st
 });
 
 test('the drivers shoot and boost, without ganging up on you', () => {
-  const sim = createSim(RAPIER, 'track');
+  const sim = createSim(RAPIER, 'city');
   let shots = 0, boosts = 0, mine = 0;
   while (sim.clock < 120) {
     sim.step({ ...idle, throttle: 0.6, steer: 0 });

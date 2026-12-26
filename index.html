@@ -103,10 +103,17 @@ addEventListener('error', (event) => {
   <div>
     <h1>Neon Drift Arena</h1>
     <p>Three laps against three drivers, or free drive to practise your slides.</p>
-    <div id="garage" role="group" aria-label="Your car" hidden>
-      <button id="lastCar" type="button" aria-label="Previous car">‹</button>
-      <button id="car" type="button"></button>
-      <button id="nextCar" type="button" aria-label="Next car">›</button>
+    <div id="choose" hidden>
+      <div class="pick" role="group" aria-label="Map">
+        <button id="lastMap" type="button" aria-label="Previous map">‹</button>
+        <button id="mapName" type="button"></button>
+        <button id="nextMap" type="button" aria-label="Next map">›</button>
+      </div>
+      <div class="pick" role="group" aria-label="Your car">
+        <button id="lastCar" type="button" aria-label="Previous car">‹</button>
+        <button id="car" type="button"></button>
+        <button id="nextCar" type="button" aria-label="Next car">›</button>
+      </div>
     </div>
     <button id="go" class="main" type="button" disabled>Loading</button>
     <button id="free" type="button" hidden>Free drive</button>

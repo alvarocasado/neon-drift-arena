@@ -1,10 +1,12 @@
-// Everything around the cars: the floor, both places to drive, the loose things and the city.
+// The places to drive: the floor, the arena, the roads, the loose things and the city around them.
+// The beach has its own file, beach.js.
 import * as THREE from '../vendor/three.module.js';
 import { PILLARS, KINDS, walls } from './arena.js';
-import { NIGHT, CYAN, HOT, picture, flat } from './paint.js';
-import { TRACK, ROAD, WALL_HEIGHT } from './track.js';
+import { CYAN, HOT, picture, flat } from './paint.js';
+import { buildBeach } from './beach.js';
+import { ROAD, WALL_HEIGHT } from './track.js';
 
-export function buildFloor(scene) {
+function buildFloor(scene) {
   const tile = picture(256, 256, (g, w) => {
     g.fillStyle = '#070c16';
     g.fillRect(0, 0, w, w);
@@ -22,7 +24,7 @@ export function buildFloor(scene) {
 }
 
 // The arena's walls and pillars.
-export function buildWalls(scene) {
+function buildWalls(scene) {
   const face = picture(64, 128, (g, w, h) => {
     g.fillStyle = '#0a1220';
     g.fillRect(0, 0, w, h);
@@ -64,15 +66,18 @@ export function buildWalls(scene) {
 }
 
 // The road, its walls and the start line, each as one long ribbon along the track.
-export function buildRoad(scene) {
-  const n = TRACK.count;
-  // from and to give the two edges of the ribbon at sample i, as [metres to the right, height]
+function buildRoad(scene, track) {
+  const n = track.count, { list, color: calmColor } = track;
+  // from and to give the two edges of the ribbon, as [metres to the right, height above the road].
+  // A height can also be a function of the sample, and then it counts from the ground.
   const ribbon = (from, to, material, tint) => {
     const pos = [], uv = [], idx = [], color = [], c = new THREE.Color();
+    // Paint and light on the road lie a bit higher on a ramp, where a bend makes the pieces of road uneven.
+    const painted = from[1] > 0.012 && from[1] < 0.03;
     for (let i = 0; i <= n; i++) {
       for (const [k, [side, y]] of [from, to].entries()) {
-        const p = TRACK.spot(i, side);
-        pos.push(p.x, y, p.z);
+        const p = track.spot(i, side);
+        pos.push(p.x, typeof y === 'function' ? y(i % n) : p.y + y + (painted ? Math.min(1, p.y) * 0.06 : 0), p.z);
         uv.push(i / 2, k);
         c.set(tint ? tint(i % n) : '#ffffff');
         color.push(c.r, c.g, c.b);
@@ -106,9 +111,9 @@ export function buildRoad(scene) {
   face.wrapS = THREE.RepeatWrapping;
   // The outside wall turns pink where the road bends hard, so you can read a corner early.
   const warn = (side) => (i) => {
-    const a = TRACK.list[(i - 4 + n) % n], b = TRACK.list[(i + 4) % n];
+    const a = list[(i - 4 + n) % n], b = list[(i + 4) % n];
     const bend = a.tx * b.tz - a.tz * b.tx;
-    return bend * -side > 0.42 ? HOT : CYAN;
+    return bend * -side > 0.42 ? HOT : calmColor;
   };
   for (const side of [-1, 1]) {
     ribbon([side * ROAD, 0], [side * ROAD, WALL_HEIGHT], { map: face }, warn(side));
@@ -131,7 +136,9 @@ export function buildRoad(scene) {
     ribbon([side * ROAD, 0.016], [side * (ROAD - 5), 0.016], { ...air, opacity: 0.22 }, warn(side));
   }
 
-  const at = TRACK.list[0], line = new THREE.Group();
+  if (track.bridge) buildBridge(scene, track, ribbon, face);
+
+  const at = list[0], line = new THREE.Group();
   const flag = picture(256, 32, (g, w, h) => {
     for (let x = 0; x < 16; x++) for (let y = 0; y < 2; y++) {
       g.fillStyle = (x + y) % 2 ? '#0b111d' : '#eafcff';
@@ -144,13 +151,37 @@ export function buildRoad(scene) {
   beam.position.y = 7;
   line.add(floor, beam);
   for (const side of [-1, 1]) {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.4, 7.5, 0.4), new THREE.MeshBasicMaterial({ color: CYAN }));
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.4, 7.5, 0.4), new THREE.MeshBasicMaterial({ color: calmColor }));
     post.position.set(side * (ROAD + 0.8), 3.75, 0);
     line.add(post);
   }
-  line.position.set(at.x, 0, at.z);
+  line.position.set(at.x, at.y, at.z);
   line.rotation.y = Math.atan2(at.tx, at.tz);
   scene.add(line);
+}
+
+// What holds the bridge up: solid ramps, a deck you can drive under, and pillars beside the lower road.
+function buildBridge(scene, track, ribbon, face) {
+  const { list, color } = track, OPEN = 4.5; // from this height on there is air below
+  const bottom = (i) => (list[i].y > OPEN ? list[i].y - 0.9 : 0);
+  const dim = `#${new THREE.Color(color).multiplyScalar(0.55).getHexString()}`;
+  for (const side of [-1, 1]) ribbon([side * (ROAD + 0.5), bottom], [side * (ROAD + 0.5), (i) => list[i].y + (list[i].y ? WALL_HEIGHT : 0)], { map: face }, () => dim);
+  ribbon([-ROAD - 0.5, bottom], [ROAD + 0.5, bottom], { color: '#0d0a16' });
+  const pillar = new THREE.BoxGeometry(1, 1, 1), stone = new THREE.MeshBasicMaterial({ color: '#1a1426' }), lit = new THREE.MeshBasicMaterial({ color });
+  const below = list.filter((p) => p.deck === 2);
+  list.forEach((p, i) => {
+    if (i % 5 || p.y <= OPEN) return;
+    for (const side of [-1, 1]) {
+      const at = track.spot(i, side * (ROAD - 0.6)), high = bottom(i);
+      if (below.some((q) => Math.hypot(q.x - at.x, q.z - at.z) < ROAD + 2)) continue;
+      for (const [material, wide] of [[stone, 1.2], [lit, 0.2]]) {
+        const post = new THREE.Mesh(pillar, material);
+        post.scale.set(wide, high, wide);
+        post.position.set(at.x - p.tz * side * (wide < 1 ? 0.62 : 0), high / 2, at.z + p.tx * side * (wide < 1 ? 0.62 : 0));
+        scene.add(post);
+      }
+    }
+  });
 }
 
 // A dark face with a glowing rim. The glow is painted, which costs phones nothing.
@@ -190,7 +221,7 @@ export function buildThings(scene, things) {
 }
 
 // A city at night all around, with the last light of the day behind it.
-export function buildCity(scene) {
+function buildCity(scene) {
   let seed = 7;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const skyline = picture(2048, 256, (g, w, h) => {
@@ -225,4 +256,14 @@ export function buildCity(scene) {
   city.renderOrder = -1;
   scene.add(city);
   return city;
+}
+
+// Builds everything that stands around in a place. Returns a function that keeps the far things around you.
+export function buildPlace(stage, sim) {
+  if (sim.track) buildRoad(stage, sim.track);
+  else buildWalls(stage);
+  if (sim.track?.look === 'beach') return buildBeach(stage, sim.track);
+  buildFloor(stage);
+  const city = buildCity(stage);
+  return ({ x, z }) => { city.position.x = x; city.position.z = z; };
 }

@@ -1,5 +1,5 @@
 // The computer drivers. They use the same car and the same controls as you do.
-import { TRACK, ROAD } from './track.js';
+import { ROAD } from './track.js';
 import { GUN } from './weapons.js';
 import { CAR, steerLock } from './car.js';
 import { clamp } from './math.js';
@@ -10,17 +10,11 @@ const BRAKING = 6.5; // how hard they plan to brake, m/s²
 export const LEVEL = { min: 3, start: 12, max: 16 };
 export const clampLevel = (level) => clamp(Number(level) || LEVEL.start, LEVEL.min, LEVEL.max);
 
-// Lap times this car does at each level, measured with a driver alone on the track.
-// Measure them again if the track or the car changes.
-const LAPS_AT = [
-  [3, 57.3], [4, 51.2], [5, 47.2], [6, 44.5], [7, 42.4], [8, 40.8], [9, 39.6], [10, 38.7],
-  [11, 38], [12, 37.3], [13, 36.5], [14, 35.9], [15, 35.6], [16, 35.4],
-];
-export function levelOf(lap) {
-  if (lap >= LAPS_AT[0][1]) return LAPS_AT[0][0];
-  for (let i = 1; i < LAPS_AT.length; i++) {
-    const [low, slow] = LAPS_AT[i - 1], [high, quick] = LAPS_AT[i];
-    if (lap >= quick) return low + ((slow - lap) / (slow - quick)) * (high - low);
+// The level that drives a lap in this time, from the lap times measured on that map.
+export function levelOf(lap, laps) {
+  if (lap >= laps[0]) return LEVEL.min;
+  for (let i = 1; i < laps.length; i++) {
+    if (lap >= laps[i]) return LEVEL.min + i - 1 + (laps[i - 1] - lap) / (laps[i - 1] - laps[i]);
   }
   return LEVEL.max;
 }
@@ -51,8 +45,7 @@ export const DRIVERS = [
 ];
 
 // The fastest speed at each point that still lets the car slow down for what comes next.
-function speeds(corner) {
-  const { count, gap, bend } = TRACK;
+function speeds({ count, gap, bend }, corner) {
   const v = bend.map((b) => Math.min(60, Math.sqrt(corner / Math.max(b, 1e-4))));
   for (let i = count * 2; i >= 0; i--) {
     const here = i % count, next = (i + 1) % count;
@@ -74,19 +67,19 @@ const worthIt = {
   },
 };
 
-export function createDriver({ corner, lane, share = 1 }) {
-  let plan = speeds(corner);
+export function createDriver({ track, corner, lane, share = 1 }) {
+  const { count, gap, length, line, spot } = track;
+  let plan = speeds(track, corner);
   const fresh = () => ({ shift: lane, stuck: 0, back: 0, wait: 2.5 + share * 2, boost: false });
   let me = fresh();
 
   return {
     reset() { me = fresh(); },
-    setCorner(next) { plan = speeds(next); },
+    setCorner(next) { plan = speeds(track, next); },
 
     // racer: { car, at: { index, along, side } }. pace: 1 is flat out. Returns the same shape as the player's controls.
     drive(racer, others, dt, pace = 1) {
       const { car, at } = racer;
-      const { count, gap, line, list, spot } = TRACK;
       const speed = Math.hypot(car.vx, car.vz);
 
       // Nose against a wall: back out, turning the other way.
@@ -97,8 +90,8 @@ export function createDriver({ corner, lane, share = 1 }) {
       let want = lane, limit = Infinity;
       const mine = clamp(line[at.index] + lane, -ROAD + 2.2, ROAD - 2.2);
       for (const o of others) {
-        let ahead = (((o.at.along - at.along) % TRACK.length) + TRACK.length) % TRACK.length;
-        if (ahead > TRACK.length / 2) ahead -= TRACK.length;
+        let ahead = (((o.at.along - at.along) % length) + length) % length;
+        if (ahead > length / 2) ahead -= length;
         if (ahead < -6 || ahead > 9 + speed * 0.45) continue;
         const theirs = Math.hypot(o.car.vx, o.car.vz), beside = at.side - o.at.side;
         if ((ahead > 6 && theirs > speed + 1) || Math.abs(mine - o.at.side) > 3.2) continue;
@@ -125,7 +118,7 @@ export function createDriver({ corner, lane, share = 1 }) {
       const steer = clamp(wheel / steerLock(speed), -0.88, 0.88); // short of the full lock that starts a drift
 
       // Where the other cars are, seen from this one: metres ahead, metres to the side, and metres of track between them.
-      const seen = others.filter((o) => !o.finish).map((o) => {
+      const seen = others.filter((o) => !o.finish && !track.apart(o.at, at)).map((o) => {
         const q = o.car.body.translation(), ex = q.x - p.x, ez = q.z - p.z;
         return { o, front: ex * fx + ez * fz, aside: Math.abs(ex * -fz + ez * fx), far: Math.hypot(ex, ez), gap: o.total - racer.total };
       });

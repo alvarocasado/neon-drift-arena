@@ -1,6 +1,6 @@
 // Pick-ups on the ground, and what each one does. A car holds one at a time.
 import { solid } from './arena.js';
-import { TRACK, ROAD } from './track.js';
+import { ROAD } from './track.js';
 import { CAR } from './car.js';
 import { clamp, turnTo } from './math.js';
 
@@ -23,13 +23,13 @@ export const POWER = {
 };
 
 // Where they wait: rows across the road, and a loose pattern in the arena.
-const ROWS = [0.09, 0.27, 0.49, 0.67, 0.87];
-const spots = (place) => (place === 'track'
-  ? ROWS.flatMap((at) => [-5.2, 0, 5.2].map((side) => TRACK.spot(Math.round(at * TRACK.count), side)))
-  : [[14, 14], [-14, 14], [14, -14], [-14, -14], [46, 28], [-46, 28], [46, -28], [-46, -28], [0, 48], [0, -48], [78, 0], [-78, 0]].map(([x, z]) => ({ x, z })));
+const LOOSE = [[14, 14], [-14, 14], [14, -14], [-14, -14], [46, 28], [-46, 28], [46, -28], [-46, -28], [0, 48], [0, -48], [78, 0], [-78, 0]];
+const spots = (track) => (track
+  ? track.rows.flatMap((at) => [-5.2, 0, 5.2].map((side) => track.spot(Math.round(at * track.count), side)))
+  : LOOSE.map(([x, z]) => ({ x, y: 0, z })));
 
-export function createPowerups({ place, racers, things, weapons, random }, hear) {
-  const pickups = spots(place).map((p) => ({ ...p, kind: null, gone: 0 }));
+export function createPowerups({ track, racers, things, weapons, random }, hear) {
+  const pickups = spots(track).map((p) => ({ ...p, kind: null, gone: 0 }));
   const missiles = [], slicks = [];
   // Deal the kinds out like cards, so all five keep turning up.
   let deck = [];
@@ -39,10 +39,11 @@ export function createPowerups({ place, racers, things, weapons, random }, hear)
   };
 
   const at = (r) => r.car.body.translation();
+  const apart = (a, b) => Boolean(track?.apart(a.at, b.at)); // one on the bridge, the other under it
 
   // The next car up the road. In the arena there is nobody, so it goes for the nearest thing in front.
   function target(r) {
-    if (place === 'track') {
+    if (track) {
       let best = null, gap = 160;
       for (const o of racers) {
         const d = o.total - r.total;
@@ -68,14 +69,14 @@ export function createPowerups({ place, racers, things, weapons, random }, hear)
     },
     oil(r) {
       const p = at(r), h = r.car.heading;
-      slicks.push({ x: p.x - Math.sin(h) * 3.6, z: p.z - Math.cos(h) * 3.6, by: r, life: POWER.oil.lasts, age: 0 });
+      slicks.push({ x: p.x - Math.sin(h) * 3.6, z: p.z - Math.cos(h) * 3.6, by: r, at: r.at && { ...r.at }, life: POWER.oil.lasts, age: 0 });
       if (slicks.length > POWER.oil.most) slicks.shift();
     },
     emp(r) {
       const p = at(r);
       for (const o of racers) {
         const q = at(o);
-        if (o === r || Math.hypot(q.x - p.x, q.z - p.z) > POWER.emp.reach || weapons.blocked(o)) continue;
+        if (o === r || apart(o, r) || Math.hypot(q.x - p.x, q.z - p.z) > POWER.emp.reach || weapons.blocked(o)) continue;
         o.gear.jam = POWER.emp.jam;
         o.gear.mercy = Math.max(o.gear.mercy, 6);
         o.gear.boosting = false;
@@ -89,25 +90,25 @@ export function createPowerups({ place, racers, things, weapons, random }, hear)
     const { speed, turn, reach, slow, shove } = POWER.missile;
     m.life -= dt;
     let goal = m.aim?.translation();
-    if (place === 'track') {
-      m.at = TRACK.locate(m.x, m.z, m.at.index);
+    if (track) {
+      m.at = track.locate(m.x, m.z, m.at.index);
       // Follow the road until the target is close.
       if (!goal || Math.hypot(goal.x - m.x, goal.z - m.z) > 20) {
-        const i = m.at.index + Math.round(11 / TRACK.gap);
-        goal = TRACK.spot(i, TRACK.line[i % TRACK.count] * 0.8);
+        const i = m.at.index + Math.round(11 / track.gap);
+        goal = track.spot(i, track.line[i % track.count] * 0.8);
       }
     }
     if (goal) m.heading += clamp(turnTo(m.heading, Math.atan2(goal.x - m.x, goal.z - m.z)), -turn * dt, turn * dt);
     m.x += Math.sin(m.heading) * speed * dt;
     m.z += Math.cos(m.heading) * speed * dt;
-    if (place === 'track') { // slide along the walls instead of ending there
-      const over = Math.abs(m.at.side) - (ROAD - 0.8), t = TRACK.list[m.at.index];
+    if (track) { // slide along the walls instead of ending there
+      const over = Math.abs(m.at.side) - (ROAD - 0.8), t = track.list[m.at.index];
       if (over > 0) { m.x += t.tz * Math.sign(m.at.side) * over; m.z -= t.tx * Math.sign(m.at.side) * over; }
     } else if (solid(m.x, m.z)) { hear('burst', m); return true; }
 
     for (const r of racers) {
       const q = at(r), dx = q.x - m.x, dz = q.z - m.z;
-      if (r === m.by || Math.hypot(dx, dz) > reach) continue;
+      if (r === m.by || apart(r, m) || Math.hypot(dx, dz) > reach) continue;
       const fx = Math.sin(m.heading), fz = Math.cos(m.heading);
       weapons.hit(r, { by: m.by, ux: fx, uz: fz, right: dx * -fz + dz * fx, slow, shove });
       return true;
@@ -181,7 +182,7 @@ export function createPowerups({ place, racers, things, weapons, random }, hear)
         s.age += dt;
         for (const r of racers) {
           const q = at(r);
-          if (r.gear.slide || r.gear.safe || (r === s.by && s.age < 1.5) || Math.hypot(q.x - s.x, q.z - s.z) > POWER.oil.reach) continue;
+          if (r.gear.slide || r.gear.safe || (r === s.by && s.age < 1.5) || apart(r, s) || Math.hypot(q.x - s.x, q.z - s.z) > POWER.oil.reach) continue;
           if (Math.hypot(r.car.vx, r.car.vz) < 6 || weapons.blocked(r)) continue;
           r.gear.slide = POWER.oil.slide;
           // The tail steps out towards the side it is already leaning to.
