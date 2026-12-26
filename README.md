@@ -13,11 +13,13 @@ Race three laps against three computer drivers, or take the arena to yourself in
 | Steer | Left thumb | Left and right arrows, or A and D |
 | Accelerate | Automatic | Up arrow or W |
 | Brake, then reverse | Brake button | Down arrow or S |
+| Fire | Fire button | Space |
+| Boost | Boost button | Shift |
 | Change view | Button at the top | C |
 | Pause | Button at the top | Esc or P |
 | Restart, or exit to the start screen | In the pause menu | R restarts |
 
-To drift, brake while you turn, let go of the brake, and keep steering into the slide. Straighten up to leave it.
+To drift, brake while you turn, let go of the brake, and keep steering into the slide. Straighten up to leave it. Boost refills as you drive, about twice as fast while drifting. A shot slows a car and shoves it aside.
 
 ## Use a phone as the joystick
 
@@ -38,6 +40,7 @@ There is no build step. Serve the folder with any static server, for example `py
 - `src/arena.js`: the free drive arena
 - `src/track.js`: the race track. Its shape is the list of points at the top.
 - `src/driver.js`: the computer drivers. They follow a level that adapts to your lap times. If the track or car changes, measure `LAPS_AT` again.
+- `src/weapons.js`: the gun and the boost. The numbers to tune are at the top.
 - `src/awake.js`: keeps the screen on while playing
 - `src/sim.js`: the game and race rules without any drawing
 - `src/hud.js`: race information, map and results

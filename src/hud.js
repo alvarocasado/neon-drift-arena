@@ -50,6 +50,9 @@ export function createHud() {
 
     draw(sim) {
       write('kmh', String(Math.round(Math.hypot(sim.car.vx, sim.car.vz) * 3.6)));
+      const { boost } = sim.racers[0].gear;
+      $('meter').firstElementChild.style.transform = `scaleX(${boost.toFixed(3)})`;
+      $('meter').classList.toggle('full', boost > 0.99);
       write('driftNow', sim.driftTime > 0.4 ? `${sim.driftTime.toFixed(1)} s` : '');
       write('driftBest', sim.place === 'arena' && sim.bestDrift > 0.4 ? `Longest drift ${sim.bestDrift.toFixed(1)} s` : '');
       if (sim.place !== 'track') return;
@@ -62,6 +65,9 @@ export function createHud() {
       $('call').classList.toggle('small', clock >= 1);
       drawMap(sim);
     },
+
+    // A pink flash around the edge when you are hit.
+    hurt() { $('hurt').animate([{ opacity: 0.9 }, { opacity: 0 }], { duration: 450, easing: 'ease-out' }); },
 
     results(sim) {
       const order = sim.order(), you = sim.racers[0];

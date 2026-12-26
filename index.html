@@ -47,6 +47,8 @@ addEventListener('error', (event) => {
 
 <div id="hud" hidden>
   <div id="speed"><b id="kmh">0</b> km/h</div>
+  <div id="meter" aria-hidden="true"><i></i></div>
+  <div id="hurt"></div>
   <div id="race" hidden><b id="place"></b><span id="lap"></span><span id="clock"></span></div>
   <div id="call" aria-live="polite"></div>
   <canvas id="map" hidden aria-hidden="true"></canvas>
@@ -59,7 +61,9 @@ addEventListener('error', (event) => {
 
 <div id="touch" hidden>
   <div id="stick"><i></i><b></b></div>
-  <button id="brake" type="button">Brake</button>
+  <button id="boost" class="pad" type="button">Boost</button>
+  <button id="fire" class="pad" type="button">Fire</button>
+  <button id="brake" class="pad" type="button">Brake</button>
 </div>
 
 <div id="menu" class="cover" role="dialog" aria-labelledby="paused" hidden>
@@ -96,8 +100,8 @@ addEventListener('error', (event) => {
   <div>
     <h1>Neon Drift Arena</h1>
     <p>Three laps against three drivers. Or take the arena to yourself and practise your slides.</p>
-    <p class="how forTouch">Slide your left thumb to steer. The car drives itself forward. Hold Brake while you turn to start a drift, let go, and keep steering into it to hold the slide.</p>
-    <p class="how forKeys">Drive with the arrow keys or WASD. Tap brake while you turn to start a drift, then keep steering into it to hold the slide. C changes the view, Esc pauses, R restarts.</p>
+    <p class="how forTouch">Slide your left thumb to steer. The car drives itself forward. Hold Brake while you turn to start a drift, let go, and keep steering into it to hold the slide. Drifting fills your boost faster.</p>
+    <p class="how forKeys">Drive with the arrow keys or WASD. Tap brake while you turn to start a drift, then keep steering into it to hold the slide. Space fires and Shift boosts. Drifting fills your boost faster. C changes the view, Esc pauses, R restarts.</p>
     <button id="go" class="main" type="button" disabled>Loading</button>
     <button id="free" type="button" hidden>Free drive</button>
     <button id="joystick" type="button" hidden>Use phone as joystick</button>

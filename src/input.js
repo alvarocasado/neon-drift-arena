@@ -1,11 +1,11 @@
-// Everything that can drive the car ends up in one shape: { steer, throttle, brake }.
+// Everything that can drive the car ends up in one shape: { steer, throttle, brake, boost, fire }.
 // The keyboard, the thumbs on the glass and the phone joystick all fill in the same shape.
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-// The thumb stick and brake button. onChange hears about every move as it happens.
-export function createThumbs({ stick, brake, onChange = () => {} }) {
-  const touch = { steer: 0, brake: false };
+// The thumb stick and the buttons for the other thumb. pads: { brake, boost, fire }. onChange hears about every move as it happens.
+export function createThumbs({ stick, pads, onChange = () => {} }) {
+  const touch = { steer: 0, brake: false, boost: false, fire: false };
 
   // The stick appears wherever the thumb lands, and only left and right matter.
   const [ring, knob] = stick.children;
@@ -43,15 +43,38 @@ export function createThumbs({ stick, brake, onChange = () => {} }) {
     stick.addEventListener(type, (e) => { if (e.pointerId === finger) rest(); });
   }
 
-  const press = (on) => { touch.brake = on; brake.classList.toggle('on', on); onChange(); };
-  brake.addEventListener('pointerdown', (e) => { brake.setPointerCapture(e.pointerId); press(true); });
-  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) brake.addEventListener(type, () => press(false));
+  // Each finger holds the button it is over, so a thumb can slide from Brake to Boost without lifting.
+  const names = Object.keys(pads), fingers = new Map();
+  const settle = () => {
+    const held = new Set(fingers.values());
+    for (const name of names) {
+      touch[name] = held.has(name);
+      pads[name].classList.toggle('on', touch[name]);
+    }
+    onChange();
+  };
+  const over = (e) => names.find((name) => {
+    const box = pads[name].getBoundingClientRect(), r = box.width / 2;
+    return Math.hypot(e.clientX - box.left - r, e.clientY - box.top - r) < r * 1.1;
+  });
+  for (const name of names) {
+    const pad = pads[name];
+    pad.addEventListener('pointerdown', (e) => { pad.setPointerCapture(e.pointerId); fingers.set(e.pointerId, name); settle(); });
+    pad.addEventListener('pointermove', (e) => {
+      if (!fingers.has(e.pointerId)) return;
+      const next = over(e);
+      if (next && next !== fingers.get(e.pointerId)) { fingers.set(e.pointerId, next); settle(); }
+    });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      pad.addEventListener(type, (e) => { if (fingers.delete(e.pointerId)) settle(); });
+    }
+  }
 
-  return { touch, rest, release() { rest(); press(false); } };
+  return { touch, rest, release() { rest(); fingers.clear(); settle(); } };
 }
 
-// remote is the phone joystick: { on, steer, brake }. See remote.js.
-export function createInput({ stick, brake, touchLayer, remote, onCamera, onReset, onPause }) {
+// remote is the phone joystick: { on, steer, brake, boost, fire }. See remote.js.
+export function createInput({ stick, pads, touchLayer, remote, onCamera, onReset, onPause }) {
   const keys = new Set();
   let mode = matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys';
   let keySteer = 0, active = false;
@@ -62,7 +85,7 @@ export function createInput({ stick, brake, touchLayer, remote, onCamera, onRese
   };
 
   // Keyboard
-  const used = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyA', 'KeyD', 'KeyW', 'KeyS'];
+  const used = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyA', 'KeyD', 'KeyW', 'KeyS', 'Space', 'ShiftLeft', 'ShiftRight'];
   addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (used.includes(e.code)) {
@@ -75,7 +98,7 @@ export function createInput({ stick, brake, touchLayer, remote, onCamera, onRese
   });
   addEventListener('keyup', (e) => keys.delete(e.code));
 
-  const thumbs = createThumbs({ stick, brake });
+  const thumbs = createThumbs({ stick, pads });
   // Coming back to touch after using a keyboard on an iPad.
   addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch' && mode !== 'touch') { setMode('touch'); thumbs.rest(); } });
 
@@ -85,7 +108,7 @@ export function createInput({ stick, brake, touchLayer, remote, onCamera, onRese
   addEventListener('resize', thumbs.rest);
   addEventListener('contextmenu', (e) => e.preventDefault());
 
-  const auto = ({ steer, brake: braking }) => ({ steer, throttle: braking ? 0 : 1, brake: braking ? 1 : 0 });
+  const auto = ({ steer, brake, boost, fire }) => ({ steer, throttle: brake ? 0 : 1, brake: brake ? 1 : 0, boost, fire });
   return {
     // The controls show only while driving.
     show(on) {
@@ -102,7 +125,7 @@ export function createInput({ stick, brake, touchLayer, remote, onCamera, onRese
       // Keys are all or nothing, so ease into full steering and let taps be gentle.
       const rate = want === 0 || want * keySteer < 0 ? 9 : 4.5;
       keySteer += clamp(want - keySteer, -rate * dt, rate * dt);
-      return { steer: keySteer, throttle: down('ArrowUp', 'KeyW'), brake: down('ArrowDown', 'KeyS') };
+      return { steer: keySteer, throttle: down('ArrowUp', 'KeyW'), brake: down('ArrowDown', 'KeyS'), boost: down('ShiftLeft', 'ShiftRight') > 0, fire: keys.has('Space') };
     },
   };
 }

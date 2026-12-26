@@ -252,6 +252,16 @@ function buildCar(scene, dot, neon) {
   glow.position.y = 0.04;
   car.add(glow);
 
+  // Two flames that show while boosting
+  const flames = new THREE.Group(), fire = new THREE.ConeGeometry(0.24, 2.4, 10, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -1.2);
+  for (const x of [-0.45, 0.45]) {
+    const flame = new THREE.Mesh(fire, new THREE.MeshBasicMaterial({ color: '#ffb43d', transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+    flame.position.set(x, 0.5, -2.1);
+    flames.add(flame);
+  }
+  flames.visible = false;
+  car.add(flames);
+
   const tyre = new THREE.CylinderGeometry(0.36, 0.36, 0.3, 18).rotateZ(Math.PI / 2);
   const hub = new THREE.CylinderGeometry(0.2, 0.2, 0.32, 6).rotateZ(Math.PI / 2);
   const wheels = [];
@@ -265,7 +275,33 @@ function buildCar(scene, dot, neon) {
     wheels.push({ w, roll, front: z > 0 });
   }
   scene.add(car);
-  return { car, shell, wheels, tail };
+  return { car, shell, wheels, tail, flames };
+}
+
+// Shots are long glowing boxes, a fixed number of them, moved to wherever shots are.
+function buildShots(scene) {
+  const MAX = 24;
+  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.2, 0.2, 3.4), new THREE.MeshBasicMaterial({ color: '#ffffff' }), MAX);
+  const halo = new THREE.InstancedMesh(new THREE.BoxGeometry(0.62, 0.5, 4.4), new THREE.MeshBasicMaterial({
+    color: '#ffffff', transparent: true, opacity: 0.38, depthWrite: false, blending: THREE.AdditiveBlending,
+  }), MAX);
+  const m = new THREE.Matrix4(), at = new THREE.Vector3(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1);
+  const up = new THREE.Vector3(0, 1, 0), color = new THREE.Color(), white = new THREE.Color('#ffffff');
+  for (const part of [mesh, halo]) { part.frustumCulled = false; part.count = 0; scene.add(part); }
+  return (shots) => {
+    mesh.count = halo.count = Math.min(MAX, shots.length);
+    for (let i = 0; i < mesh.count; i++) {
+      const s = shots[i];
+      m.compose(at.set(s.x, 0.7, s.z), q.setFromAxisAngle(up, Math.atan2(s.vx, s.vz)), one);
+      for (const part of [mesh, halo]) part.setMatrixAt(i, m);
+      halo.setColorAt(i, color.set(s.color));
+      mesh.setColorAt(i, color.lerp(white, 0.6));
+    }
+    for (const part of [mesh, halo]) {
+      part.instanceMatrix.needsUpdate = true;
+      if (part.instanceColor) part.instanceColor.needsUpdate = true;
+    }
+  };
 }
 
 // Glowing tyre marks: a loop of quads, oldest overwritten first.
@@ -350,6 +386,7 @@ export function createView(canvas) {
   buildFloor(scene);
   const marks = buildMarks(scene);
   const smoke = buildSmoke(scene, dot);
+  const moveShots = buildShots(scene);
   let sim, stage, models = [], moveThings;
 
   const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 320);
@@ -395,6 +432,7 @@ export function createView(canvas) {
     toggle() { mode = mode === 'chase' ? 'top' : 'chase'; return mode; },
     jolt(size) { if (!calm) shake = Math.min(0.7, shake + size * 0.05); },
     burst(x, z) { for (let i = 0; i < 10; i++) smoke.puff(x, 0.8, z, 4); },
+    spark(x, z) { for (let i = 0; i < 4; i++) smoke.puff(x, 0.8, z, 2.5); },
     restart() { camYaw = sim.car.heading; marks.clear(); },
 
     // Clear the last place and build this one.
@@ -421,6 +459,14 @@ export function createView(canvas) {
       const pose = poses[0], { car } = sim;
       const speed = Math.hypot(car.vx, car.vz);
       models.forEach((model, n) => moveCar(model, sim.racers[n].car, poses[n], n, n ? sim.racers[n].car.pull < -3 : braking, dt));
+      models.forEach(({ flames, car: body }, n) => {
+        const { gear } = sim.racers[n];
+        flames.visible = gear.boosting;
+        if (gear.boosting) flames.scale.set(1, 1, 0.75 + Math.random() * 0.5);
+        // Blink while nothing can hit this car
+        body.visible = !gear.safe || calm || Math.floor(gear.safe * 12) % 3 > 0;
+      });
+      moveShots(sim.shots);
       smoke.move(dt);
       moveThings();
 

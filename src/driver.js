@@ -1,5 +1,6 @@
 // The computer drivers. They use the same car and the same controls as you do.
 import { TRACK, ROAD } from './track.js';
+import { GUN } from './weapons.js';
 import { CAR, steerLock } from './car.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -12,8 +13,8 @@ export const clampLevel = (level) => clamp(Number(level) || LEVEL.start, LEVEL.m
 // Lap times this car does at each level, measured with a driver alone on the track.
 // Measure them again if the track or the car changes.
 const LAPS_AT = [
-  [3, 57.7], [4, 51.3], [5, 47.4], [6, 44.7], [7, 42.7], [8, 41.2], [9, 40], [10, 39],
-  [11, 38.2], [12, 37.5], [13, 36.9], [14, 36.4], [15, 36], [16, 35.8],
+  [3, 57.3], [4, 51.2], [5, 47.2], [6, 44.5], [7, 42.4], [8, 40.8], [9, 39.6], [10, 38.7],
+  [11, 38], [12, 37.3], [13, 36.5], [14, 35.9], [15, 35.6], [16, 35.4],
 ];
 export function levelOf(lap) {
   if (lap >= LAPS_AT[0][1]) return LAPS_AT[0][0];
@@ -42,9 +43,9 @@ function speeds(corner) {
   return v;
 }
 
-export function createDriver({ corner, lane }) {
+export function createDriver({ corner, lane, share = 1 }) {
   let plan = speeds(corner);
-  const fresh = () => ({ shift: lane, stuck: 0, back: 0 });
+  const fresh = () => ({ shift: lane, stuck: 0, back: 0, wait: 2.5 + share * 2, boost: false });
   let me = fresh();
 
   return {
@@ -92,12 +93,32 @@ export function createDriver({ corner, lane }) {
       const wheel = Math.abs(off) > 1.4 ? Math.sign(off) : Math.atan((2 * CAR.axle * 2 * Math.sin(off)) / Math.max(4, Math.hypot(dx, dz)));
       const steer = clamp(wheel / steerLock(speed), -0.88, 0.88); // short of the full lock that starts a drift
 
+      // Shoot at whoever is straight ahead, but not too often, and never at a car that was hit lately.
+      me.wait = Math.max(0, me.wait - dt);
+      let fire = false;
+      if (!me.wait) for (const o of others) {
+        const q = o.car.body.translation(), ex = q.x - p.x, ez = q.z - p.z;
+        const front = ex * fx + ez * fz, aside = Math.abs(ex * -fz + ez * fx);
+        if (front < 7 || front > 34 || aside > GUN.reach * 0.7 || o.gear.mercy || o.finish) continue;
+        fire = true;
+        me.wait = 3.4 / share + (at.index % 7) * 0.25;
+        break;
+      }
+
+      // Boost where the road stays fast for a while.
+      const { gear } = racer;
+      let clear = Infinity;
+      for (let k = 0; k * gap < speed * 1.6 + 12; k++) clear = Math.min(clear, plan[(at.index + k) % count]);
+      me.boost = clear * pace > speed + 5 && limit === Infinity && gear.boost > (me.boost ? 0 : 0.6);
+
       const top = Math.min(plan[(at.index + 1) % count] * pace, limit, Math.abs(off) > 1.4 ? 8 : Infinity);
       const over = speed - top;
       return {
         steer: over > 1 ? clamp(steer, -0.24, 0.24) : steer, // braking hard while turning would start a drift
         throttle: over > 0 ? 0 : clamp(-over * 0.7 + 0.15, 0, 1),
         brake: over > 1 ? clamp(over * 0.25, 0.2, 1) : 0,
+        boost: me.boost && over < 0,
+        fire,
       };
     },
   };
