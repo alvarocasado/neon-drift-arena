@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import RAPIER from '../vendor/rapier.mjs';
 import { createSim, STEP, LAPS } from '../src/sim.js';
-import { createDriver, LEVEL } from '../src/driver.js';
+import { createDriver, LEVEL, REMEMBER, levelFrom, remember } from '../src/driver.js';
 import { TRACK, ROAD } from '../src/track.js';
 import { placeCar } from '../src/car.js';
 
@@ -50,6 +50,33 @@ test('winning always makes the next race harder', () => {
   sim.setLevel(6);
   assert.ok(race(sim, 14).won);
   assert.ok(sim.level >= 6 * 1.06);
+});
+
+test('with past races, the drivers stay the same during a race and change after it', () => {
+  const sim = createSim(RAPIER, 'track'), me = createDriver({ corner: 14, lane: 0 });
+  sim.setRaces([8, 8, 8]);
+  sim.reset();
+  const you = sim.racers[0];
+  while (!you.finish && sim.clock < 200) {
+    assert.equal(sim.level, 8);
+    sim.step(sim.clock < 0 ? idle : me.drive(you, sim.racers.slice(1), STEP));
+  }
+  assert.ok(sim.level > 8);
+  assert.equal(sim.races.length, 4);
+});
+
+test('the last five races count, the newest most', () => {
+  let races = [];
+  for (const drove of [4, 5, 6, 7, 8, 9]) races = remember(races, drove);
+  assert.deepEqual(races, [9, 8, 7, 6, 5]);
+  assert.equal(races.length, REMEMBER);
+  assert.ok(levelFrom([10, 6]) > levelFrom([6, 10]));
+  assert.ok(Math.abs(levelFrom(remember([8, 8, 8, 8, 8], 7, 8.48)) - 8.48) < 1e-9, 'a win still lifts the level');
+});
+
+test('broken saved races are ignored', () => {
+  for (const bad of [undefined, null, 'x', {}, [NaN, null, 'x', -1]]) assert.equal(levelFrom(bad), LEVEL.start);
+  assert.equal(levelFrom([null, 9]), 9);
 });
 
 test('a missing or broken saved level falls back to the starting one', () => {

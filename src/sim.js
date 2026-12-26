@@ -4,7 +4,7 @@ import { buildArena, START } from './arena.js';
 import { buildTrack, grid, TRACK } from './track.js';
 import { createWeapons, armed } from './weapons.js';
 import { createPowerups } from './powerups.js';
-import { createDriver, DRIVERS, LEVEL, clampLevel, levelOf } from './driver.js';
+import { createDriver, DRIVERS, LEVEL, clampLevel, levelOf, levelFrom, remember, usable } from './driver.js';
 
 export const STEP = 1 / 120;
 export const LAPS = 3;
@@ -35,6 +35,7 @@ export function createSim(RAPIER, place = 'arena', random = Math.random) {
   const weapons = createWeapons({ place, racers, things: ground.things }, hear);
   const power = createPowerups({ place, racers, things: ground.things, weapons, random }, hear);
 
+  let drove = []; // the level of each of your laps in this race
   const sim = {
     news, shots: weapons.shots, pickups: power.pickups, missiles: power.missiles, slicks: power.slicks,
     place, world, car, racers, things: ground.things,
@@ -43,6 +44,7 @@ export function createSim(RAPIER, place = 'arena', random = Math.random) {
     clock: 0,        // race time in seconds, negative during the countdown
     level: LEVEL.start, // how good the computer drivers are
     before: LEVEL.start, // and how good they were at the start of this race
+    races: [],           // the level you drove at in your last races, newest first
     wrongWay: 0,     // seconds spent driving backwards along the track
 
     step(input) {
@@ -91,8 +93,15 @@ export function createSim(RAPIER, place = 'arena', random = Math.random) {
       racers.slice(1).forEach((r, i) => r.driver?.setCorner(sim.level * DRIVERS[i].share));
     },
 
+    // Your past races, as they were kept on this device.
+    setRaces(races) {
+      sim.races = usable(races);
+      sim.setLevel(levelFrom(races));
+    },
+
     reset() {
       sim.before = sim.level;
+      drove = [];
       for (const r of racers) {
         placeCar(r.car, r.start);
         Object.assign(r, { total: 0, lapStart: 0, bestLap: 0, finish: 0, laps: -1, gear: armed() });
@@ -125,15 +134,17 @@ export function createSim(RAPIER, place = 'arena', random = Math.random) {
     return 1 + Math.max(-0.1, Math.min(0.04, (gap < 0 ? Math.min(0, gap + 25) : gap) / 600));
   };
 
-  // After each of your laps the drivers move towards the level you just drove at.
+  // Your last races set how good the drivers are, and that stays the same during a race.
+  // Only your first race has nothing to go on, so there they move towards your level after each lap.
   function adapt(lap, opening) {
     const yours = levelOf(opening ? lap - STANDING_START : lap);
-    sim.setLevel(sim.level * Math.max(0.85, Math.min(1.2, 1 + 0.6 * (yours / sim.level - 1))));
+    drove.push(yours);
+    if (!sim.races.length) sim.setLevel(sim.level * Math.max(0.85, Math.min(1.2, 1 + 0.6 * (yours / sim.level - 1))));
     if (!you.finish) return;
     // Win, and they always come back quicker. Lose by a whisker, and they hold their level.
-    const first = sim.order()[0];
-    if (first === you) sim.setLevel(Math.max(sim.level, sim.before * 1.06));
-    else if (you.finish - first.finish < 1.5) sim.setLevel(Math.max(sim.level, sim.before * 0.96));
+    const winner = sim.order()[0];
+    const floor = winner === you ? sim.before * 1.06 : you.finish - winner.finish < 1.5 ? sim.before * 0.96 : 0;
+    sim.setRaces(remember(sim.races, drove.reduce((a, b) => a + b) / drove.length, floor));
   }
 
   function follow() {
