@@ -27,8 +27,8 @@ const shape = ({ id, color }) => (ARENAS.some((a) => a.id === id) ? field(arenaO
 
 // A carousel: swipe it, tap a card at the side, or call step. The card in the middle is the one you pick.
 // box: the element to fill. places: MAPS or ARENAS. note gives the line below a place's name.
-// onMove is called when another card comes to the middle, and onPick when you tap the one that is there.
-export function createCarousel(box, places, { note, onMove, onPick }) {
+// onMove is called when another card comes to the middle, onStop when the row has come to rest, and onPick when you tap the one that is there.
+export function createCarousel(box, places, { note, onMove, onStop, onPick }) {
   const dots = Object.assign(document.createElement('div'), { className: 'dots' });
   let at = 0, goal = -1; // the card in the middle, and the one it is on its way to
   const cards = places.map((place, i) => {
@@ -54,7 +54,12 @@ export function createCarousel(box, places, { note, onMove, onPick }) {
     mark(i);
     onMove();
   }
+  let rest = 0, held = false; // a finger is on it
+  const settle = () => { clearTimeout(rest); if (!held) rest = setTimeout(onStop, 180); };
+  box.addEventListener('touchstart', () => { held = true; clearTimeout(rest); }, { passive: true });
+  for (const type of ['touchend', 'touchcancel']) box.addEventListener(type, (e) => { held = e.touches.length > 0; settle(); });
   box.addEventListener('scroll', () => {
+    settle();
     const far = (card) => Math.abs(middle(card) - box.scrollLeft);
     const i = cards.reduce((best, card, n) => (far(card) < far(cards[best]) ? n : best), 0);
     if (goal >= 0 && i !== goal) return; // still passing the cards in between

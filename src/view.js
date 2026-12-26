@@ -31,7 +31,7 @@ export function createView(canvas) {
   renderer.clippingPlanes = [lid];
 
   const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 320);
-  let mode = 'chase', parade = false, camYaw = 0, blend = 0, shake = 0, wide = 0;
+  let mode = 'chase', shot = '', camYaw = 0, blend = 0, shake = 0, wide = 0;
   let ratio = Math.min(devicePixelRatio || 1, 2), slow = 0;
 
   let across = 0, down = 0;
@@ -86,6 +86,17 @@ export function createView(canvas) {
     camera.setViewOffset(w, h, tall ? 0 : -w * 0.2, tall ? h * 0.2 : -h * 0.02, w, h);
   }
 
+  // Over the start, looking slowly left and right, to show the place itself.
+  function lookAround({ x, y, z, heading }) {
+    const tall = camera.aspect < 1, turn = heading + (calm ? 0 : Math.sin(performance.now() / 4500) * 0.5);
+    const fx = Math.sin(turn), fz = Math.cos(turn);
+    camera.up.set(0, 1, 0);
+    camera.position.set(x - fx * 9, y + 6.5, z - fz * 9);
+    camera.lookAt(x + fx * 20, y + 2, z + fz * 20);
+    camera.fov = tall ? 72 : 55;
+    camera.setViewOffset(across, down, 0, down * (tall ? 0.2 : 0.16), across, down); // higher up, where no card covers it
+  }
+
   function follow(pose, dt) {
     const { car } = sim, speed = Math.hypot(car.vx, car.vz);
     // Camera: follow where the car is going more than where it points, so a drift shows its side.
@@ -93,9 +104,9 @@ export function createView(canvas) {
     camYaw += turnTo(camYaw, pose.heading + slide * 0.55) * (1 - Math.exp(-dt * (mode === 'top' ? 2.6 : 5.5)));
     blend += ((mode === 'top' ? 1 : 0) - blend) * (1 - Math.exp(-dt * 6));
     wide += (Math.min(1, speed / 36) - wide) * (1 - Math.exp(-dt * 3));
-    if (parade) {
-      models.forEach(({ car: other }, n) => { if (n) other.visible = false; }); // they would block the view
-      walkAround(pose);
+    if (shot) {
+      models.forEach(({ car: other }, n) => { if (n || shot === 'place') other.visible = false; }); // they would block the view
+      if (shot === 'place') lookAround(pose); else walkAround(pose);
       return;
     }
     const cx = Math.sin(camYaw), cz = Math.cos(camYaw);
@@ -145,8 +156,8 @@ export function createView(canvas) {
     },
     restart() { camYaw = sim.car.heading; marks.clear(); trails.clear(); powerups.clear(); },
 
-    // On the start screen the camera walks around your car instead of following it.
-    show(on) { parade = on; if (!on) camera.clearViewOffset(); },
+    // In the menu the camera shows your 'car' or the 'place' instead of following you.
+    show(what) { shot = what; if (!shot) camera.clearViewOffset(); },
 
     // Give every racer a new car of the vehicle it picked.
     dress() {
@@ -200,7 +211,7 @@ export function createView(canvas) {
       const under = blend > 0.5 && sim.track?.list[sim.racers[0].at.index].deck === 2;
       lid.constant = under ? 4.6 : 1e4;
       follow(pose, dt);
-      moveHealth?.(poses, camera, !parade);
+      moveHealth?.(poses, camera, !shot);
       renderer.render(scene, camera);
     },
 
