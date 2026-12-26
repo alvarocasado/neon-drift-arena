@@ -5,9 +5,10 @@ const VERSION = 'v1';
 const CACHE = `neon-drift-arena-${VERSION}`;
 const FILES = [
   './', 'style.css', 'manifest.webmanifest',
-  'src/main.js', 'src/sim.js', 'src/car.js', 'src/arena.js', 'src/track.js', 'src/driver.js', 'src/weapons.js', 'src/powerups.js', 'src/hud.js', 'src/remote.js', 'src/link.js', 'src/awake.js',
+  'src/main.js', 'src/sim.js', 'src/car.js', 'src/arena.js', 'src/track.js', 'src/driver.js', 'src/weapons.js', 'src/cars.js', 'src/sound.js', 'src/powerups.js', 'src/hud.js', 'src/remote.js', 'src/link.js', 'src/awake.js',
   'joystick/', 'joystick/phone.js', 'src/view.js', 'src/input.js',
   'vendor/three.module.js', 'vendor/three.core.js', 'vendor/rapier.mjs', 'vendor/peerjs.min.js', 'vendor/qrcode.js',
+  'cars/supercar.bin', 'cars/muscle.bin', 'cars/rally.bin', 'cars/suv.bin', 'cars/sedan.bin',
   'icons/icon-192.png', 'icons/icon-512.png',
 ];
 

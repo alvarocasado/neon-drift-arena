@@ -1,6 +1,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { ARENA, PILLARS, KINDS, walls } from './arena.js';
 import { CAR } from './car.js';
+import { buildBody, lineup, reflections } from './cars.js';
 import { ITEMS, POWER } from './powerups.js';
 import { TRACK, ROAD, WALL_HEIGHT } from './track.js';
 
@@ -155,6 +156,21 @@ function buildRoad(scene) {
     ribbon([side * (ROAD - 0.9), 0.02], [side * ROAD, 0.02], { transparent: true, opacity: 0.16, depthWrite: false }, warn(side));
   }
 
+  // Light that hangs in the air over the walls and spills on the road.
+  const haze = picture(8, 64, (g, w, h) => {
+    const f = g.createLinearGradient(0, 0, 0, h);
+    f.addColorStop(0, '#000000');
+    f.addColorStop(1, '#ffffff');
+    g.fillStyle = f;
+    g.fillRect(0, 0, w, h);
+  });
+  haze.wrapS = THREE.RepeatWrapping;
+  const air = { map: haze, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending };
+  for (const side of [-1, 1]) {
+    ribbon([side * (ROAD + 0.25), WALL_HEIGHT], [side * (ROAD + 0.25), WALL_HEIGHT + 1.7], { ...air, opacity: 0.32 }, warn(side));
+    ribbon([side * ROAD, 0.016], [side * (ROAD - 5), 0.016], { ...air, opacity: 0.22 }, warn(side));
+  }
+
   const at = TRACK.list[0], line = new THREE.Group();
   const flag = picture(256, 32, (g, w, h) => {
     for (let x = 0; x < 16; x++) for (let y = 0; y < 2; y++) {
@@ -203,55 +219,32 @@ function buildThings(scene, things) {
 }
 
 // A low wedge made of a few flat panels. Forward is +z.
-function buildCar(scene, dot, neon) {
-  const mine = neon === CYAN;
-  const car = new THREE.Group(), shell = new THREE.Group();
-  car.add(shell);
+const PAINT = { [CYAN]: '#aebccb' }; // your car is silver white, the others wear their own colour
 
-  const panel = (rows, color, edge) => {
-    // rows: [z, half width, bottom, top], from tail to nose
-    const pos = [], idx = [];
-    for (const [z, w, lo, hi] of rows) pos.push(-w, lo, z, w, lo, z, w * 0.86, hi, z, -w * 0.86, hi, z);
-    for (let r = 0; r < rows.length - 1; r++) {
-      for (let k = 0; k < 4; k++) {
-        const a = r * 4 + k, b = r * 4 + ((k + 1) % 4);
-        idx.push(a, b, b + 4, a, b + 4, a + 4);
-      }
-    }
-    const n = (rows.length - 1) * 4;
-    idx.push(0, 2, 1, 0, 3, 2, n, n + 1, n + 2, n, n + 2, n + 3);
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setIndex(idx);
-    const flat = g.toNonIndexed();
-    flat.computeVertexNormals();
-    const mesh = new THREE.Mesh(flat, new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide }));
-    mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(flat, 20), new THREE.LineBasicMaterial({ color: edge })));
-    shell.add(mesh);
+function buildCar(scene, dot, neon, id, reflect) {
+  const car = new THREE.Group();
+  const { shell, wheels, looks, radius, lamps, tail: tailY } = buildBody(id, { paint: PAINT[neon] ?? new THREE.Color(neon).multiplyScalar(0.8), light: neon in PAINT, reflect });
+  car.add(shell, ...wheels.map(({ w }) => w));
+
+  const light = (color, opacity) => new THREE.MeshBasicMaterial({ map: dot, color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending });
+  const pool = (w, l, material, z) => {
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, l), material);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(0, 0.04, z);
+    car.add(mesh);
   };
-  panel([[-2.1, 0.88, 0.32, 0.86], [-1.3, 0.96, 0.24, 0.9], [0.7, 0.95, 0.24, 0.74], [1.7, 0.88, 0.26, 0.54], [2.1, 0.74, 0.3, 0.42]], mine ? '#e9f7ff' : '#2a3347', neon);
-  panel([[-1.55, 0.6, 0.86, 0.92], [-0.75, 0.7, 0.86, 1.28], [0.05, 0.7, 0.78, 1.26], [0.95, 0.66, 0.68, 0.74]], '#0c1626', neon);
+  pool(4.8, 7.4, light(neon, 0.75), 0); // neon under the car
+  pool(5.5, 13, light('#cfe6ff', 0.2), lamps.front + 5.4); // headlights on the road
 
-  const add = (w, h, d, color, x, y, z) => {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ color }));
-    mesh.position.set(x, y, z);
-    shell.add(mesh);
-    return mesh;
+  const halo = (color, x, y, z, w, h, opacity) => {
+    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot, color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending }));
+    m.position.set(x, y, z);
+    m.scale.set(w, h, 1);
+    shell.add(m);
+    return m.material;
   };
-  add(1.8, 0.06, 0.36, mine ? '#e9f7ff' : neon, 0, 1.14, -2);
-  add(0.08, 0.26, 0.2, '#0c1626', -0.6, 1, -2);
-  add(0.08, 0.26, 0.2, '#0c1626', 0.6, 1, -2);
-  const tail = add(1.5, 0.1, 0.05, HOT, 0, 0.68, -2.12);
-  add(0.36, 0.08, 0.05, '#ffffff', -0.5, 0.42, 2.06);
-  add(0.36, 0.08, 0.05, '#ffffff', 0.5, 0.42, 2.06);
-
-  const glow = new THREE.Mesh(
-    new THREE.PlaneGeometry(4.6, 7),
-    new THREE.MeshBasicMaterial({ map: dot, color: neon, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }),
-  );
-  glow.rotation.x = -Math.PI / 2;
-  glow.position.y = 0.04;
-  car.add(glow);
+  for (const x of [-0.62, 0.62]) halo('#dcefff', x, lamps.y, lamps.front - 0.3, 0.8, 0.8, 0.5);
+  const stop = [-0.6, 0.6].map((x) => halo('#ff1f4b', x, tailY, lamps.back - 0.05, 1.3, 0.8, 0.45));
 
   // Two flames that show while boosting
   const flames = new THREE.Group(), fire = new THREE.ConeGeometry(0.24, 2.4, 10, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -1.2);
@@ -273,20 +266,8 @@ function buildCar(scene, dot, neon) {
   bubble.visible = false;
   car.add(bubble);
 
-  const tyre = new THREE.CylinderGeometry(0.36, 0.36, 0.3, 18).rotateZ(Math.PI / 2);
-  const hub = new THREE.CylinderGeometry(0.2, 0.2, 0.32, 6).rotateZ(Math.PI / 2);
-  const wheels = [];
-  for (const z of [CAR.axle, -CAR.axle]) for (const x of [-0.88, 0.88]) {
-    const w = new THREE.Group(), roll = new THREE.Group();
-    roll.add(new THREE.Mesh(tyre, new THREE.MeshLambertMaterial({ color: '#141a26' })));
-    roll.add(new THREE.Mesh(hub, new THREE.MeshBasicMaterial({ color: neon })));
-    w.add(roll);
-    w.position.set(x, 0.36, z);
-    car.add(w);
-    wheels.push({ w, roll, front: z > 0 });
-  }
   scene.add(car);
-  return { car, shell, wheels, tail, flames, bubble };
+  return { car, shell, wheels, looks, lamps, tailY, stop, radius, flames, bubble };
 }
 
 // Shots are long glowing boxes, a fixed number of them, moved to wherever shots are.
@@ -436,6 +417,87 @@ function buildPowerups(stage, sim, smoke, dot) {
   };
 }
 
+// Two lines of light behind every car, longer and brighter while it boosts.
+function buildTrails(scene) {
+  const CARS = 4, LONG = 34, WIDE = 0.07;
+  const points = CARS * 2 * LONG, pos = new Float32Array(points * 6), color = new Float32Array(points * 6), idx = [];
+  for (let line = 0; line < CARS * 2; line++) for (let i = 0; i < LONG - 1; i++) {
+    const a = (line * LONG + i) * 2;
+    idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
+  g.setAttribute('color', new THREE.BufferAttribute(color, 3).setUsage(THREE.DynamicDrawUsage));
+  g.setIndex(idx);
+  const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+  mesh.frustumCulled = false;
+  scene.add(mesh);
+  const past = Array.from({ length: CARS }, () => []), c = new THREE.Color();
+  return {
+    clear() { for (const p of past) p.length = 0; color.fill(0); g.attributes.color.needsUpdate = true; },
+    move(poses, racers, models, dt) {
+      if (!dt) return;
+      poses.forEach(({ x, z, heading }, n) => {
+        const { gear, car } = racers[n], { lamps, tailY } = models[n], list = past[n];
+        const hot = gear.boosting || gear.nitro > 0, fast = Math.min(1, Math.hypot(car.vx, car.vz) / 25);
+        const fx = Math.sin(heading), fz = Math.cos(heading);
+        for (const p of list) p.life -= dt / (hot ? 0.55 : 0.32);
+        list.unshift({ x: x + fx * lamps.back, z: z + fz * lamps.back, rx: -fz, rz: fx, life: 1 });
+        while (list.length > LONG || list.at(-1).life <= 0) list.pop();
+        c.set(hot ? '#ffb43d' : '#ff1f4b');
+        for (let side = 0; side < 2; side++) for (let i = 0; i < LONG; i++) {
+          const p = list[Math.min(i, list.length - 1)], at = ((n * 2 + side) * LONG + i) * 6, off = side ? 0.62 : -0.62;
+          const glow = i < list.length ? p.life ** 1.5 * fast * (hot ? 0.9 : 0.45) : 0;
+          for (let k = 0; k < 2; k++) {
+            const w = off + (k ? WIDE : -WIDE);
+            pos.set([p.x + p.rx * w, tailY, p.z + p.rz * w], at + k * 3);
+            color.set([c.r * glow, c.g * glow, c.b * glow], at + k * 3);
+          }
+        }
+      });
+      g.attributes.position.needsUpdate = g.attributes.color.needsUpdate = true;
+    },
+  };
+}
+
+// A city at night all around, with the last light of the day behind it.
+function buildCity(scene) {
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const skyline = picture(2048, 256, (g, w, h) => {
+    const f = g.createLinearGradient(0, 0, 0, h);
+    f.addColorStop(0, '#05080f');
+    f.addColorStop(0.55, '#170d2c');
+    f.addColorStop(0.82, '#4a1450');
+    f.addColorStop(1, '#a02a5c');
+    g.fillStyle = f;
+    g.fillRect(0, 0, w, h);
+    for (const [shade, low, high] of [['#160f2a', 50, 150], ['#0a0b18', 20, 100]]) {
+      for (let x = 0; x < w;) {
+        const wide = 18 + rnd() * 34, tall = low + rnd() ** 2 * (high - low), top = h - tall;
+        g.fillStyle = shade;
+        g.fillRect(x, top, wide, tall);
+        const color = ['#28f0e0', '#ff3d7f', '#ffcf7a', '#8fb7ff'][Math.floor(rnd() * 4)];
+        g.fillStyle = color;
+        for (let a = x + 4; a < x + wide - 4; a += 5) for (let b = top + 6; b < h - 4; b += 7) {
+          if (rnd() < 0.24) { g.globalAlpha = 0.25 + rnd() * 0.5; g.fillRect(a, b, 2, 3); }
+        }
+        g.globalAlpha = 0.9;
+        if (rnd() < 0.35) g.fillRect(x, top, wide, 1.5);
+        g.globalAlpha = 1;
+        x += wide + rnd() * 10;
+      }
+    }
+  });
+  skyline.wrapS = THREE.RepeatWrapping;
+  skyline.repeat.set(2, 1);
+  const city = new THREE.Mesh(new THREE.CylinderGeometry(230, 230, 46, 48, 1, true), new THREE.MeshBasicMaterial({ map: skyline, side: THREE.BackSide, fog: false, depthWrite: false }));
+  city.position.y = 22;
+  city.renderOrder = -1;
+  scene.add(city);
+  return city;
+}
+
 // Glowing tyre marks: a loop of quads, oldest overwritten first.
 function buildMarks(scene) {
   const MAX = 900;
@@ -509,20 +571,20 @@ export function createView(canvas) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(NIGHT);
   scene.fog = new THREE.Fog(NIGHT, 70, 190);
-  scene.add(new THREE.HemisphereLight('#dff6ff', '#1c2a44', 2.2));
-  const sun = new THREE.DirectionalLight('#ffffff', 1.6);
+  scene.add(new THREE.HemisphereLight('#dff6ff', '#1c2a44', 0.9));
+  const sun = new THREE.DirectionalLight('#ffffff', 1);
   sun.position.set(3, 8, -4);
   scene.add(sun);
 
-  const dot = softDot();
+  const dot = softDot(), reflect = reflections(renderer);
   buildFloor(scene);
   const marks = buildMarks(scene);
   const smoke = buildSmoke(scene, dot);
-  const moveShots = buildShots(scene);
-  let sim, stage, models = [], moveThings, powerups;
+  const moveShots = buildShots(scene), trails = buildTrails(scene), city = buildCity(scene);
+  let mine = 'supercar', sim, stage, models = [], moveThings, powerups;
 
   const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 320);
-  let mode = 'chase', camYaw = 0, blend = 0, shake = 0, wide = 0;
+  let mode = 'chase', parade = false, camYaw = 0, blend = 0, shake = 0, wide = 0;
   let ratio = Math.min(devicePixelRatio || 1, 2), slow = 0;
 
   const resize = () => {
@@ -544,10 +606,11 @@ export function createView(canvas) {
     // The body leans away from the push, which is what makes the car look heavy.
     model.shell.rotation.x = THREE.MathUtils.clamp(-car.pull * 0.006, -0.06, 0.09);
     model.shell.rotation.z = THREE.MathUtils.clamp(-car.side * 0.008, -0.13, 0.13);
-    model.tail.material.color.set(braking ? '#ffd0de' : HOT);
+    model.looks.tail.color.set(braking ? '#ff6a80' : '#d8102f');
+    for (const m of model.stop) m.opacity = braking ? 1 : 0.45;
     for (const { w, roll, front } of model.wheels) {
       if (front) w.rotation.y = -car.steer;
-      roll.rotation.x += (car.speed / 0.36) * dt;
+      roll.rotation.x += (car.speed / model.radius) * dt;
     }
     const sliding = car.sliding > 0.5 && Math.hypot(car.vx, car.vz) > 6 && Math.abs(car.slip) > 0.1;
     [-0.85, 0.85].forEach((side, i) => {
@@ -558,6 +621,25 @@ export function createView(canvas) {
     });
   }
 
+  function walkAround({ x, z, heading }) {
+    const turn = 0.95 + (calm ? 0 : Math.sin(performance.now() / 3200) * 0.45), tall = camera.aspect < 1;
+    const far = tall ? 13 : 6.6, out = Math.sin(turn) * far, on = Math.cos(turn) * far;
+    const fx = Math.sin(heading), fz = Math.cos(heading);
+    camera.up.set(0, 1, 0);
+    camera.position.set(x + fx * on + fz * out, 1.7, z + fz * on - fx * out);
+    camera.lookAt(x, 0.65, z);
+    camera.fov = 42;
+    // Leave room for the words: beside the car on a wide screen, below it on a tall one.
+    const w = innerWidth, h = innerHeight;
+    camera.setViewOffset(w, h, tall ? 0 : -w * 0.2, tall ? h * 0.2 : -h * 0.02, w, h);
+    renderer.render(scene, camera);
+  }
+
+  const strip = (group) => group.traverse((o) => {
+    if (!o.geometry?.userData.shared) o.geometry?.dispose();
+    for (const m of [o.material ?? []].flat()) { if (m.map !== dot) m.map?.dispose(); m.dispose(); }
+  });
+
   return {
     renderer,
     get mode() { return mode; },
@@ -566,17 +648,25 @@ export function createView(canvas) {
     burst(x, z) { for (let i = 0; i < 10; i++) smoke.puff(x, 0.8, z, 4); },
     spark(x, z) { for (let i = 0; i < 4; i++) smoke.puff(x, 0.8, z, 2.5); },
     wave(x, z) { powerups.wave(x, z); },
-    restart() { camYaw = sim.car.heading; marks.clear(); powerups.clear(); },
+    restart() { camYaw = sim.car.heading; marks.clear(); trails.clear(); powerups.clear(); },
+
+    // On the start screen the camera walks around your car instead of following it.
+    show(on) { parade = on; if (!on) camera.clearViewOffset(); },
+
+    // Give everyone their car: yours, and different ones for the others.
+    dress(id) {
+      mine = id;
+      for (const { car } of models) { stage.remove(car); strip(car); }
+      models = lineup(mine, sim.racers.length).map((car, i) => buildCar(stage, dot, sim.racers[i].color, car, reflect));
+    },
 
     // Clear the last place and build this one.
     load(next) {
       sim = next;
       if (stage) {
         scene.remove(stage);
-        stage.traverse((o) => {
-          o.geometry?.dispose();
-          for (const m of [o.material ?? []].flat()) { if (m.map !== dot) m.map?.dispose(); m.dispose(); }
-        });
+        strip(stage);
+        models = [];
       }
       stage = new THREE.Group();
       scene.add(stage);
@@ -584,7 +674,7 @@ export function createView(canvas) {
       else buildWalls(stage);
       moveThings = buildThings(stage, sim.things);
       powerups = buildPowerups(stage, sim, smoke, dot);
-      models = sim.racers.map((r) => buildCar(stage, dot, r.color));
+      this.dress(mine);
       this.restart();
     },
 
@@ -605,6 +695,9 @@ export function createView(canvas) {
       });
       moveShots(sim.shots);
       powerups.move(dt);
+      trails.move(poses, sim.racers, models, dt);
+      city.position.x = pose.x;
+      city.position.z = pose.z;
       smoke.move(dt);
       moveThings();
 
@@ -614,6 +707,10 @@ export function createView(canvas) {
       camYaw += (target - camYaw) * (1 - Math.exp(-dt * (mode === 'top' ? 2.6 : 5.5)));
       blend += ((mode === 'top' ? 1 : 0) - blend) * (1 - Math.exp(-dt * 6));
       wide += (Math.min(1, speed / 36) - wide) * (1 - Math.exp(-dt * 3));
+      if (parade) {
+        models.forEach(({ car: other }, n) => { if (n) other.visible = false; }); // they would block the view
+        return walkAround(pose);
+      }
       const cx = Math.sin(camYaw), cz = Math.cos(camYaw);
       const tall = camera.aspect < 1 ? 1 : 0;
 
