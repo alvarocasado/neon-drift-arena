@@ -103,24 +103,10 @@ addEventListener('error', (event) => {
 <div id="start" class="cover">
   <div>
     <h1>Neon Drift Arena</h1>
-    <p>Race three drivers, knock them out in the arena, or practise your slides in free drive.</p>
-    <div id="choose" hidden>
-      <div class="pick" role="group" aria-label="Map">
-        <button id="lastMap" type="button" aria-label="Previous map">‹</button>
-        <button id="mapName" type="button"></button>
-        <button id="nextMap" type="button" aria-label="Next map">›</button>
-      </div>
-      <div class="pick" role="group" aria-label="Your car">
-        <button id="lastCar" type="button" aria-label="Previous car">‹</button>
-        <button id="car" type="button"></button>
-        <button id="nextCar" type="button" aria-label="Next car">›</button>
-      </div>
-    </div>
     <button id="go" class="main" type="button" disabled>Loading</button>
     <button id="arena" type="button" hidden>Arena</button>
     <button id="free" type="button" hidden>Free drive</button>
     <button id="joystick" type="button" hidden>Use phone as joystick</button>
-    <p id="best"></p>
     <details>
       <summary>How to play</summary>
       <p class="forTouch">Slide your left thumb to steer. The car drives itself forward. Hold Brake while you turn to start a drift, let go, and keep steering into it to hold the slide. Drifting fills your boost faster. Drive over a glowing sign to pick up a power-up, then tap its button.</p>
@@ -128,6 +114,28 @@ addEventListener('error', (event) => {
       <p>In the arena, shots, missiles and ramming take health. Empty a car's bar to knock it out. The most knockouts in three minutes wins.</p>
     </details>
     <p id="why" hidden></p>
+  </div>
+</div>
+
+<div id="maps" class="cover" hidden>
+  <div>
+    <h2>Pick a map</h2>
+    <div id="cards"></div>
+    <button id="toHome" type="button">Back</button>
+  </div>
+</div>
+
+<div id="cars" class="cover" hidden>
+  <div>
+    <h2>Pick a car</h2>
+    <p id="going"></p>
+    <div class="pick" role="group" aria-label="Your car">
+      <button id="lastCar" type="button" aria-label="Previous car">‹</button>
+      <button id="car" type="button"></button>
+      <button id="nextCar" type="button" aria-label="Next car">›</button>
+    </div>
+    <button id="drive" class="main" type="button">Start</button>
+    <button id="undo" type="button">Back</button>
   </div>
 </div>
 

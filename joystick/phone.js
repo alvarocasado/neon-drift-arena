@@ -5,7 +5,7 @@ import { ROOM, CODE, cleanCode, loadScript, peerOptions } from '../src/link.js';
 import { $ } from '../src/page.js';
 
 let code = cleanCode(new URLSearchParams(location.search).get('s'));
-let peer = null, game = null, heard = 0, count = 0, sent = 0, soon = 0, misses = 0, over = false, screen = null;
+let peer = null, game = null, heard = 0, count = 0, sent = 0, soon = 0, misses = 0, over = false, screen = null, fresh = 0;
 
 blockZoom();
 addEventListener('contextmenu', (e) => e.preventDefault());
@@ -35,8 +35,8 @@ function draw() {
           : 'Connecting';
   const make = ([id, text], i) => {
     const button = Object.assign(document.createElement('button'), { type: 'button', textContent: text });
-    if (!driving && i === 0) button.className = 'main';
-    onPress(button, () => { if (game?.open) game.send({ press: id }); });
+    if (!driving && i === 0 && !screen.equal) button.className = 'main';
+    onPress(button, () => { if (game?.open && performance.now() - fresh > 300) game.send({ press: id }); });
     return button;
   };
   const buttons = linked ? screen.buttons.map(make) : [];
@@ -60,7 +60,13 @@ async function connect() {
       heard = performance.now();
       if (m.ping !== undefined) c.send({ pong: m.ping });
       if (typeof m.held === 'string') { $('use').textContent = m.held || 'Item'; $('use').classList.toggle('empty', !m.held); }
-      if (m.screen) { screen = m.screen; draw(); }
+      if (m.screen) {
+        // One tap must not also press a new button that turns up under the finger.
+        const ids = (from) => String(from?.buttons.map(([id]) => id));
+        if (ids(m.screen) !== ids(screen)) fresh = performance.now();
+        screen = m.screen;
+        draw();
+      }
       if (m.bye) { over = true; peer.destroy(); game = null; draw(); }
     });
     c.on('close', () => { if (c === game) { heard = -1e9; draw(); } });
