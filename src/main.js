@@ -2,7 +2,7 @@ import RAPIER from '../vendor/rapier.mjs';
 import { keepAwake } from './awake.js';
 import { createSim, STEP } from './sim.js';
 import { createView } from './view.js';
-import { createInput, blockZoom, onPress } from './input.js';
+import { auto, createInput, blockZoom, onPress } from './input.js';
 import { createHud } from './hud.js';
 import { createRemote } from './remote.js';
 import { ARENAS } from './arenas.js';
@@ -16,7 +16,7 @@ import { createParty } from './party.js';
 import { createSound } from './sound.js';
 import { CARS, lineup } from './vehicles.js';
 
-const CAR_KEY = 'neon-drift-car', MAP_KEY = 'neon-drift-map', ARENA_KEY = 'neon-drift-place';
+const CAR_KEY = 'neon-drift-car', SECOND_KEY = 'neon-drift-car-2', MAP_KEY = 'neon-drift-map', ARENA_KEY = 'neon-drift-place';
 const go = $('go');
 
 async function boot() {
@@ -31,6 +31,8 @@ async function boot() {
 
   // Your vehicle, remembered on this device. The others get different ones.
   let mine = Math.max(0, CARS.findIndex((c) => c.id === kept.get(CAR_KEY)));
+  // The second player on this screen picks one on the phone.
+  let second = Math.max(0, CARS.findIndex((c) => c.id === (kept.get(SECOND_KEY) ?? 'bruiser')));
   const handOut = () => (sim.party ? party.cars.forEach(([vehicle, color], seat) => {
     const r = sim.bySeat[seat];
     if (r) Object.assign(r, { vehicle: CARS[vehicle].id, color: TEAMS[r.team]?.color ?? CARS[color].color });
@@ -66,18 +68,48 @@ async function boot() {
   const screens = { start: ['start', 'go'], maps: ['maps', 'choose'], cars: ['cars', 'drive'], paused: ['menu', 'resume'], finished: ['results', 'again'], pairing: ['pair', 'unpair'], inviting: ['party', 'ready'], hold: ['hold', 'quit'] };
   // What the phone joystick shows in each state: buttons that press the ones here, or move the carousel.
   const phoneButtons = { start: ['go', 'next', 'last'], maps: ['choose', 'next', 'last', 'toHome'], cars: ['drive', 'next', 'last', 'undo'], paused: ['resume', 'restart', 'sound', 'exit'], finished: ['again', 'leave'], driving: ['camera', 'pause'], pairing: ['go'], inviting: ['ready'], hold: [] };
-  const NAMES = { go: () => modes.item.name, choose: () => `Choose ${row().item.name}`, drive: () => `Drive the ${garage.item.name}`, next: () => 'Next', last: () => 'Previous' };
-  const press = (id) => {
+  const NAMES = { go: () => modes.item.name, choose: () => `Choose ${row().item.name}`, drive: () => `Drive the ${garage.item.name}`, next: () => 'Next', last: () => 'Previous', camera: (n = 0) => (view.mode(n) === 'top' ? 'Chase view' : 'Top view') };
+  const sharing = () => !party.guest && remote.players[1].on; // two players on this screen
+  // The second player's phone picks a car while the first one's works the menu.
+  const other = {
+    show() {
+      const { name } = CARS[second], playing = sim?.players[1], driving = state === 'driving';
+      $('also').textContent = sharing() ? `Player 2 has the ${name}` : '';
+      const screen = driving && playing ? { driving, title: '', buttons: ['camera', 'pause'].map((id) => [id, id === 'pause' ? 'Pause' : NAMES.camera(1)]) }
+        : driving || (state === 'paused' && !playing) ? { title: 'Player 2', note: 'You are in from the next game.', buttons: [] }
+          : state === 'paused' ? { title: 'Paused', buttons: [['resume', 'Resume']] }
+            : state === 'finished' ? { title: $('won').textContent, buttons: [] }
+              : { title: `Player 2: ${name}`, note: 'Pick your car. Player 1 starts the game.', buttons: [['next', 'Next car'], ['last', 'Previous car']] };
+      remote.show(1, { driving: false, who: 'Player 2', color: playing?.color, ...screen });
+    },
+    press(id) {
+      if (state === 'driving' && sim.players[1]) {
+        if (id === 'camera') changeCamera(1); else if (id === 'pause') pause();
+      } else if (state === 'paused' && id === 'resume') $('resume').click();
+      else if (inMenu() && (id === 'next' || id === 'last')) {
+        second = (second + (id === 'next' ? 1 : CARS.length - 1)) % CARS.length;
+        kept.set(SECOND_KEY, CARS[second].id);
+        tellPhone();
+      }
+    },
+  };
+  const press = (id, n) => {
     used = performance.now();
+    if (n) return other.press(id);
     if (!phoneButtons[state].includes(id)) return;
     if (id === 'next' || id === 'last') row().step(id === 'next' ? 1 : -1);
     else $(id).click();
   };
-  const tellPhone = () => remote.show({
-    driving: state === 'driving',
-    title: { paused: 'Paused', finished: $('won').textContent, start: 'What to play', maps: $('pickPlace').textContent, cars: 'Pick a car' }[state] ?? '',
-    buttons: phoneButtons[state].map((id) => [id, NAMES[id]?.() ?? $(id).textContent]),
-  });
+  const tellPhone = () => {
+    remote.show(0, {
+      driving: state === 'driving',
+      who: sim?.players[1] ? 'Player 1' : '',
+      color: sim?.racers[0].color,
+      title: { paused: 'Paused', finished: $('won').textContent, start: 'What to play', maps: $('pickPlace').textContent, cars: 'Pick a car' }[state] ?? '',
+      buttons: phoneButtons[state].map((id) => [id, NAMES[id]?.() ?? $(id).textContent]),
+    });
+    other.show();
+  };
   const inMenu = () => ['start', 'maps', 'cars', 'pairing', 'inviting'].includes(state);
   const show = (next) => {
     state = next;
@@ -92,13 +124,14 @@ async function boot() {
     tellPhone();
     party.now(inMenu() ? 'menu' : state === 'paused' ? 'paused' : 'driving');
   };
-  const changeCamera = () => {
-    if (state === 'driving') $('camera').textContent = view.toggle() === 'top' ? 'Chase view' : 'Top view';
+  const changeCamera = (n = 0) => {
+    if (state === 'driving') view.toggle(n);
+    $('camera').textContent = NAMES.camera();
     tellPhone();
   };
   const restart = () => {
     if (inMenu() || party.guest) return;
-    if (party.size) return start();
+    if (party.size || sharing() || sim.players[1]) return start();
     startAgain();
     show('driving');
   };
@@ -133,12 +166,12 @@ async function boot() {
   };
   const start = () => {
     if (party.guest) return;
-    if (party.size) {
-      const place = sim.place, friends = party.gather(CARS.indexOf(garage.item));
-      goTo(place, friends);
-      party.begin(sim);
+    if (party.size || sharing()) {
+      goTo(sim.place, party.gather([CARS.indexOf(garage.item), ...(sharing() ? [second] : [])]));
+      if (party.size) party.begin(sim);
       return show('driving');
     }
+    if (sim.party) goTo(sim.place);
     handOut();
     view.dress();
     show('driving');
@@ -196,19 +229,21 @@ async function boot() {
   const pause = () => { if (state === 'driving') show('paused'); };
   const remote = createRemote({
     onPress: press,
-    onChange: (on) => {
-      $('joystick').textContent = on ? 'Phone connected' : 'Use phone as joystick';
-      if (on) { tellPhone(); if (state === 'pairing') show('start'); }
-      else pause(); // the phone went away mid-race
+    onChange: (n, on) => {
+      if (!on) pause(); // the phone went away mid-race
+      if (!on && inMenu()) remote.close();
+      $('joystick').textContent = ['Use phone as joystick', 'Phone connected', '2 phones connected'][remote.count];
+      if (on && state === 'pairing') show('start'); else tellPhone();
       if (state === 'driving') input.show(true);
     },
   });
+  if (party.guest) remote.most = 1;
   const input = createInput({
-    remote,
-    stick: $('stick'), pads: { brake: $('brake'), boost: $('boost'), fire: $('fire'), use: $('use') }, touchLayer: $('touch'), onCamera: changeCamera, onReset: restart,
+    remote: remote.players[0],
+    stick: $('stick'), pads: { brake: $('brake'), boost: $('boost'), fire: $('fire'), use: $('use') }, touchLayer: $('touch'), onCamera: () => changeCamera(), onReset: restart,
     onPause: () => (state === 'paused' ? show('driving') : inMenu() ? back() : pause()),
   });
-  onPress($('camera'), changeCamera);
+  onPress($('camera'), () => changeCamera());
   onPress($('pause'), pause);
   $('resume').onclick = () => show('driving');
   $('restart').onclick = $('again').onclick = restart;
@@ -233,7 +268,7 @@ async function boot() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
   // Awake while driving or pairing. With a phone connected, also through the menus, for ten minutes.
-  keepAwake(() => state === 'driving' || state === 'pairing' || ((remote.on || party.guest || party.size) && performance.now() - used < 6e5));
+  keepAwake(() => state === 'driving' || state === 'pairing' || ((remote.count || party.guest || party.size) && performance.now() - used < 6e5));
 
   const idle = { steer: 0, throttle: 0, brake: 0 };
 
@@ -243,43 +278,48 @@ async function boot() {
     quiet -= dt;
     while (left >= STEP) {
       prev = now;
+      if (sim.players[1]) Object.assign(sim.players[1], { human: remote.players[1].on, input: auto(remote.players[1]) }); // the computer drives while the phone is away
       sim.step(drive);
       party.stepped();
       now = poses();
       left -= STEP;
-      if (sim.bump > 1.2) view.jolt(sim.bump);
-      if (sim.bump > 3 && quiet <= 0) { sound.bump(sim.bump); view.burst(now[0].x, now[0].y, now[0].z); quiet = 0.3; }
+      sim.players.forEach(({ bump }, n) => {
+        if (bump > 1.2) view.jolt(bump, n);
+        if (bump > 3 && quiet <= 0) { sound.bump(bump); view.burst(now[n].x, now[n].y, now[n].z); quiet = 0.3; }
+      });
     }
   };
 
   // Show and sound what just happened in the game.
   const react = () => {
     for (const event of sim.news.splice(0)) {
-      const { kind, x, y, z, racer, item } = event, you = racer === sim.racers[0];
+      const { kind, x, y, z, racer, item } = event, n = sim.players.indexOf(racer), you = n >= 0; // n: which player on this screen
       sound.hear(event, sim);
       party.tell(event);
       if (kind === 'hit') {
         view.burst(x, y, z);
-        if (you) { view.jolt(8); hud.hurt(); }
+        if (you) { view.jolt(8, n); hud.hurt(n); }
       } else if (kind === 'spark' || kind === 'burst' || kind === 'block') view.spark(x, y, z);
-      else if (kind === 'ram') { view.spark(x, y, z); if (you) hud.hurt(); }
+      else if (kind === 'ram') { view.spark(x, y, z); if (you) hud.hurt(n); }
       else if (kind === 'out') {
         view.boom(x, y, z, racer.color);
-        if (you) view.jolt(12); else if (event.by === sim.racers[0]) hud.knockedOut(racer, sim);
+        const by = sim.players.indexOf(event.by);
+        if (you) view.jolt(12, n);
+        if (by >= 0) hud.knockedOut(racer, sim, by);
       } else if (kind === 'back') {
-        const n = sim.racers.indexOf(racer);
-        prev[n] = now[n]; // it jumped, so there is nothing in between
-        view.moved(n);
+        const at = sim.racers.indexOf(racer);
+        prev[at] = now[at]; // it jumped, so there is nothing in between
+        view.moved(at);
       } else if (kind === 'kick') {
         if (event.size > 12) view.spark(x, y, z);
       } else if (kind === 'goal') {
         view.boom(x, y, z, TEAMS[event.team].color);
-        view.jolt(10);
+        sim.players.forEach((_, i) => view.jolt(10, i));
       } else if (kind === 'kickoff') {
         prev = now; // everyone jumped back
         view.restart();
       } else if (kind === 'use' && item === 'emp') view.wave(x, y, z);
-      else if (kind === 'jam' && you) hud.hurt();
+      else if (kind === 'jam' && you) hud.hurt(n);
     }
   };
 
@@ -288,6 +328,9 @@ async function boot() {
     const a = prev[i], mix = (key) => a[key] + (b[key] - a[key]) * t;
     return { x: mix('x'), y: mix('y'), z: mix('z'), climb: mix('climb'), heading: a.heading + turnTo(a.heading, b.heading) * t };
   });
+
+  // In a race everyone on this screen gets to finish.
+  const done = () => (sim.track ? sim.players : sim.racers.slice(0, 1)).every((r) => r.finish);
 
   const frame = (time) => {
     const real = last ? (time - last) / 1000 : 0;
@@ -302,17 +345,17 @@ async function boot() {
     react();
     party.send(drive);
     if (state === 'cars') drawCars(time);
-    view.draw(between(left / STEP), drive.brake > 0, dt, STEP - left);
+    view.draw(between(left / STEP), [drive.brake > 0, remote.players[1].brake], dt, STEP - left);
     sound.update(sim, moving, drive.throttle);
     if (moving) view.pace(real);
 
     if (state === 'driving') {
-      hud.draw(sim);
-      remote.hold(hud.held(sim.racers[0].gear.item, remote.on ? '' : 'E'));
+      hud.draw(sim, view.views);
+      sim.players.forEach(({ gear }, n) => remote.hold(n, hud.held(n, gear.item, remote.players[n].on ? '' : 'E')));
     }
     if (state === 'finished') hud.results(sim);
     // Let the finish sink in for a moment before the results cover it.
-    if (state === 'driving' && sim.racers[0].finish && (after += dt) > 1.2) {
+    if (state === 'driving' && done() && (after += dt) > 1.2) {
       hud.save(sim);
       hud.results(sim);
       show('finished');
