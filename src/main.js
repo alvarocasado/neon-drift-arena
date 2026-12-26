@@ -4,6 +4,7 @@ import { createView } from './view.js';
 import { createInput, blockZoom, onPress } from './input.js';
 import { createHud } from './hud.js';
 import { createRemote } from './remote.js';
+import { keepAwake } from './awake.js';
 
 const $ = (id) => document.getElementById(id);
 const go = $('go');
@@ -14,7 +15,8 @@ async function boot() {
   const view = createView($('view'));
   const hud = createHud();
   let sim, prev, now, left = 0, last = 0, quiet = 0, after = 0;
-  let state = 'start'; // start, driving, paused or finished
+  let state = 'start'; // start, driving, paused, finished or pairing
+  let used = 0; // when the state last changed or the phone last pressed something
 
   const poses = () => sim.racers.map((r) => sim.pose(r));
   const startAgain = () => {
@@ -26,6 +28,7 @@ async function boot() {
   const goTo = (place) => {
     if (sim?.place !== place) {
       sim = sims[place] ??= createSim(RAPIER, place);
+      if (place === 'track') sim.setLevel(hud.level());
       view.load(sim);
       hud.enter(sim);
       if (window.game) window.game.sim = sim;
@@ -43,6 +46,7 @@ async function boot() {
   });
   const show = (next) => {
     state = next;
+    used = performance.now();
     for (const [name, [id]] of Object.entries(screens)) $(id).hidden = state !== name;
     $('hud').hidden = state !== 'driving';
     input.show(state === 'driving');
@@ -63,7 +67,7 @@ async function boot() {
   const exit = () => { goTo('track'); show('start'); };
   const pause = () => { if (state === 'driving') show('paused'); };
   const remote = createRemote({
-    onPress: (id) => { if (phoneButtons[state].includes(id)) $(id).click(); },
+    onPress: (id) => { used = performance.now(); if (phoneButtons[state].includes(id)) $(id).click(); },
     onChange: (on) => {
       $('joystick').textContent = on ? 'Phone connected' : 'Use phone as joystick';
       if (on) { tellPhone(); if (state === 'pairing') show('start'); }
@@ -87,6 +91,9 @@ async function boot() {
   $('free').onclick = () => { goTo('arena'); show('driving'); };
   // Switching app, locking the phone or taking a call pauses the game.
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+
+  // Awake while driving or pairing. With a phone connected, also through the menus, for ten minutes.
+  keepAwake(() => state === 'driving' || state === 'pairing' || (remote.on && performance.now() - used < 6e5));
 
   const idle = { steer: 0, throttle: 0, brake: 0 };
 

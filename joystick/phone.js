@@ -1,5 +1,6 @@
 // The phone's end of the joystick: sends the thumbs, shows the buttons the game asks for.
 import { createThumbs, blockZoom, onPress } from '../src/input.js';
+import { keepAwake } from '../src/awake.js';
 import { ROOM, CODE, cleanCode, loadScript, peerOptions } from '../src/link.js';
 
 const $ = (id) => document.getElementById(id);
@@ -78,14 +79,10 @@ document.addEventListener('visibilitychange', () => {
   else if (performance.now() - heard > 2500) connect();
 });
 
-// Keep the screen from going dark in the middle of a race.
-let awake = null;
-const stayAwake = async () => {
-  if (document.hidden || (awake && !awake.released)) return;
-  try { awake = await navigator.wakeLock?.request('screen'); } catch { /* not allowed right now */ }
-};
-addEventListener('pointerup', stayAwake);
-document.addEventListener('visibilitychange', stayAwake);
+// Awake while driving, and for ten minutes in the menus between races.
+let used = performance.now();
+addEventListener('pointerdown', () => { used = performance.now(); });
+keepAwake(() => Boolean(game?.open && screen) && (screen.driving || performance.now() - used < 6e5));
 
 $('join').onsubmit = (e) => {
   e.preventDefault();

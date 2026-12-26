@@ -37,7 +37,8 @@ There is no build step. Serve the folder with any static server, for example `py
 - `src/car.js`: how the car drives and drifts. The numbers to tune are at the top.
 - `src/arena.js`: the free drive arena
 - `src/track.js`: the race track. Its shape is the list of points at the top.
-- `src/driver.js`: the computer drivers and how good each one is
+- `src/driver.js`: the computer drivers. They follow a level that adapts to your lap times. If the track or car changes, measure `LAPS_AT` again.
+- `src/awake.js`: keeps the screen on while playing
 - `src/sim.js`: the game and race rules without any drawing
 - `src/hud.js`: race information, map and results
 - `src/view.js`: the drawing and both cameras
