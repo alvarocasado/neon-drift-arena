@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Neon Drift Arena</title>
-<meta name="description" content="A neon car game that runs in the browser on a phone, tablet or laptop. Race three computer drivers or drift around an arena.">
+<meta name="description" content="A neon car game that runs in the browser on a phone, tablet or laptop. Race three computer drivers, or fight them in an arena.">
 <meta name="theme-color" content="#05080f">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -48,6 +48,7 @@ addEventListener('error', (event) => {
 <div id="hud" hidden>
   <div id="speed"><b id="kmh">0</b> km/h</div>
   <div id="meter" aria-hidden="true"><i></i></div>
+  <div id="health" aria-hidden="true" hidden><i></i><span>Health</span></div>
   <div id="hurt"></div>
   <div id="race" hidden><b id="place"></b><span id="lap"></span><span id="clock"></span></div>
   <div id="call" aria-live="polite"></div>
@@ -102,7 +103,7 @@ addEventListener('error', (event) => {
 <div id="start" class="cover">
   <div>
     <h1>Neon Drift Arena</h1>
-    <p>Three laps against three drivers, or free drive to practise your slides.</p>
+    <p>Race three drivers, knock them out in the arena, or practise your slides in free drive.</p>
     <div id="choose" hidden>
       <div class="pick" role="group" aria-label="Map">
         <button id="lastMap" type="button" aria-label="Previous map">‹</button>
@@ -116,6 +117,7 @@ addEventListener('error', (event) => {
       </div>
     </div>
     <button id="go" class="main" type="button" disabled>Loading</button>
+    <button id="arena" type="button" hidden>Arena</button>
     <button id="free" type="button" hidden>Free drive</button>
     <button id="joystick" type="button" hidden>Use phone as joystick</button>
     <p id="best"></p>
@@ -123,6 +125,7 @@ addEventListener('error', (event) => {
       <summary>How to play</summary>
       <p class="forTouch">Slide your left thumb to steer. The car drives itself forward. Hold Brake while you turn to start a drift, let go, and keep steering into it to hold the slide. Drifting fills your boost faster. Drive over a glowing sign to pick up a power-up, then tap its button.</p>
       <p class="forKeys">Drive with the arrow keys or WASD. Tap brake while you turn to start a drift, then keep steering into it to hold the slide. Space fires and Shift boosts. Drifting fills your boost faster. Drive over a glowing sign to pick up a power-up, and press E to use it. C changes the view, Esc pauses, R restarts.</p>
+      <p>In the arena, shots, missiles and ramming take health. Empty a car's bar to knock it out. The most knockouts in three minutes wins.</p>
     </details>
     <p id="why" hidden></p>
   </div>

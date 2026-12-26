@@ -4,7 +4,9 @@ A neon car game that runs in the browser on a phone, tablet or laptop.
 
 **Play:** https://alvarocasado.github.io/neon-drift-arena/
 
-Race three laps against three computer drivers, or take the arena to yourself in free drive.
+Race three laps against three computer drivers, fight them in the arena, or take the place to yourself in free drive.
+
+In the arena everyone fights everyone for three minutes. Shots, missiles and ramming take health. An empty health bar is a knockout, the car is back three seconds later, and the most knockouts wins.
 
 Pick a map before each race: City Loop, or one of three along Miami Beach at night. Ocean Sprint is fast, Palm Twist is full of bends, and Sunset Bridge crosses over itself. The game keeps your best times for each.
 
@@ -48,10 +50,12 @@ After the first visit it also opens without internet.
 There is no build step. Serve the folder with any static server, for example `python3 -m http.server`, and open it. GitHub Pages publishes the `main` branch as it is.
 
 - `src/car.js`: how the car drives and drifts. The numbers to tune are at the top.
-- `src/arena.js`: the free drive arena
+- `src/arena.js`: the place for arena mode and free drive
+- `src/fight.js`: the rules of arena mode: health, ramming, knockouts and the clock. The numbers to tune are at the top.
+- `src/hunter.js`: the computer drivers in arena mode. How you did in earlier fights sets how good they are.
 - `src/maps.js`: the four maps. Each is a list of points the road runs through, with its pick-up spots, look and lap times.
 - `src/track.js`: turns a map into a road with walls, and tells where on it a car is. A bridge is only drawn high: the cars drive on flat ground, and those on it and under it can't touch.
-- `src/driver.js`: the computer drivers. They follow a level set by your last five races, the newest counting most (your first race adjusts lap by lap). If a map or the car changes, measure the map's `laps` again (see below).
+- `src/driver.js`: the computer drivers in a race. They follow a level set by your last five races, the newest counting most (your first race adjusts lap by lap). If a map or the car changes, measure the map's `laps` again (see below).
 - `src/weapons.js`: the gun and the boost. The numbers to tune are at the top.
 - `src/powerups.js`: the pick-ups and what each does. The numbers to tune are at the top.
 - `src/vehicles.js`: the four vehicles, as lists of points. They are our own designs, and they all drive the same.

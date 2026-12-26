@@ -20,12 +20,14 @@ export const GUN = {
   shove: 5,      // sideways push, m/s
   blast: 4,      // metres around a hit where loose things get thrown
   safe: 1.5,     // seconds after a hit when nothing else can hit that car
+  hurt: 25,      // health a hit takes in arena mode
   mercy: 9,      // seconds after a hit when the computer drivers leave that car alone
 };
 
 export const armed = () => ({ boost: 0.5, boosting: false, reload: 0, safe: 0, mercy: 0, spent: false, item: null, held: 0, pressed: false, nitro: 0, shield: false, jam: 0, slide: 0 });
 
-export function createWeapons({ track, racers, things }, hear) {
+// harm: takes health from a car that was hit, in arena mode.
+export function createWeapons({ track, racers, things, harm }, hear) {
   const shots = [];
 
   const offRoad = (s) => {
@@ -54,7 +56,7 @@ export function createWeapons({ track, racers, things }, hear) {
   }
 
   // ux, uz: the way the shot was going. right: how far to its right the middle of the car was.
-  function hit(r, { by, ux, uz, right, slow = GUN.slow, shove = GUN.shove }) {
+  function hit(r, { by, ux, uz, right, slow = GUN.slow, shove = GUN.shove, hurt = GUN.hurt }) {
     if (r.gear.safe || blocked(r)) return;
     const { body } = r.car, v = body.linvel(), p = body.translation();
     // Shove it to the side it was already on, so a clipped car is pushed clear and not into the shot.
@@ -64,6 +66,7 @@ export function createWeapons({ track, racers, things }, hear) {
     r.gear.mercy = GUN.mercy;
     r.gear.boosting = false;
     hear('hit', { x: p.x, z: p.z, racer: r, by });
+    harm?.(r, by, hurt);
   }
 
   // A shot into a stack throws everything near it, so the whole thing scatters.
@@ -121,7 +124,7 @@ export function createWeapons({ track, racers, things }, hear) {
         let gone = s.life <= 0;
         if (!gone && offRoad(s)) { gone = true; hear('spark', s); }
         for (const r of gone ? [] : racers) {
-          if (r === s.by || track?.apart(r.at, s.at)) continue;
+          if (r === s.by || r.out || track?.apart(r.at, s.at)) continue;
           const { d, right } = miss(s, r.car.body.translation(), dt);
           if (d > GUN.reach) continue;
           gone = true;

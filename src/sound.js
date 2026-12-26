@@ -92,6 +92,9 @@ export function createSound() {
   const play = {
     shot: (v) => tone(1500, 240, 0.13, 0.22 * v, 'square'),
     hit: (v) => { crash(0.45, 0.9 * v, 1800); tone(170, 45, 0.35, 0.7 * v); },
+    ram: (v) => { crash(0.3, 0.7 * v, 1400); tone(120, 50, 0.25, 0.5 * v); },
+    out: (v) => { crash(1.1, 1 * v, 3000); tone(220, 30, 0.9, 0.8 * v, 'sawtooth'); },
+    back: (v, mine) => { if (mine) tone(330, 880, 0.4, 0.25, 'triangle'); },
     burst: (v) => crash(0.35, 0.6 * v, 2600),
     block: (v) => { tone(900, 1700, 0.25, 0.25 * v, 'triangle'); crash(0.15, 0.3 * v, 5000); },
     jam: (v) => { for (let i = 0; i < 4; i++) tone(300 + (i % 2) * 500, 120, 0.12, 0.16 * v, 'square', i * 0.09); },
@@ -140,13 +143,14 @@ export function createSound() {
       const me = sim.pose();
       let near = null, gap = 60;
       for (const o of sim.racers.slice(1)) {
+        if (o.out) continue;
         const p = sim.pose(o), d = Math.hypot(p.x - me.x, p.z - me.z);
         if (d < gap) { gap = d; near = o; }
       }
       if (near) rival(50 + revs(Math.min(60, Math.hypot(near.car.vx, near.car.vz))) * 140, 700, 0.09 * (1 - gap / 60));
       else rival(60, 200, 0);
 
-      const now = sim.track ? Math.max(0, Math.ceil(-sim.clock)) : 0;
+      const now = Math.max(0, Math.ceil(-sim.clock));
       if (now !== second) {
         if (now && now < 4) tone(440, 441, 0.16, 0.3, 'triangle');
         else if (!now && second < 4) tone(880, 882, 0.5, 0.35, 'triangle');

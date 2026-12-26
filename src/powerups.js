@@ -17,7 +17,7 @@ export const POWER = {
   back: 5,                                       // seconds until a taken pick-up returns
   reach: 2.3,                                    // metres at which a car takes it
   nitro: { lasts: 1.8, push: 13, top: 60 },      // seconds, m/s², m/s
-  missile: { speed: 54, turn: 5, life: 6, reach: 2.2, slow: 0.4, shove: 8 },
+  missile: { speed: 54, turn: 5, life: 6, reach: 2.2, slow: 0.4, shove: 8, hurt: 50 },
   oil: { reach: 2.7, lasts: 25, slide: 1.1, grip: 0.3, most: 12 },
   emp: { reach: 26, jam: 2 },
 };
@@ -41,7 +41,7 @@ export function createPowerups({ track, racers, things, weapons, random }, hear)
   const at = (r) => r.car.body.translation();
   const apart = (a, b) => Boolean(track?.apart(a.at, b.at)); // one on the bridge, the other under it
 
-  // The next car up the road. In the arena there is nobody, so it goes for the nearest thing in front.
+  // The next car up the road. In the arena it goes for the nearest car in front, or the nearest thing when you are alone.
   function target(r) {
     if (track) {
       let best = null, gap = 160;
@@ -53,7 +53,8 @@ export function createPowerups({ track, racers, things, weapons, random }, hear)
     }
     const p = at(r), fx = Math.sin(r.car.heading), fz = Math.cos(r.car.heading);
     let best = null, near = 70;
-    for (const { body } of things) {
+    const cars = racers.filter((o) => o !== r && !o.out).map((o) => o.car);
+    for (const { body } of racers.length > 1 ? cars : things) {
       const q = body.translation(), dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz);
       if (d < near && dx * fx + dz * fz > d * 0.7) { near = d; best = body; }
     }
@@ -76,7 +77,7 @@ export function createPowerups({ track, racers, things, weapons, random }, hear)
       const p = at(r);
       for (const o of racers) {
         const q = at(o);
-        if (o === r || apart(o, r) || Math.hypot(q.x - p.x, q.z - p.z) > POWER.emp.reach || weapons.blocked(o)) continue;
+        if (o === r || o.out || apart(o, r) || Math.hypot(q.x - p.x, q.z - p.z) > POWER.emp.reach || weapons.blocked(o)) continue;
         o.gear.jam = POWER.emp.jam;
         o.gear.mercy = Math.max(o.gear.mercy, 6);
         o.gear.boosting = false;
@@ -87,7 +88,7 @@ export function createPowerups({ track, racers, things, weapons, random }, hear)
   };
 
   function fly(m, dt) {
-    const { speed, turn, reach, slow, shove } = POWER.missile;
+    const { speed, turn, reach, slow, shove, hurt } = POWER.missile;
     m.life -= dt;
     let goal = m.aim?.translation();
     if (track) {
@@ -108,9 +109,9 @@ export function createPowerups({ track, racers, things, weapons, random }, hear)
 
     for (const r of racers) {
       const q = at(r), dx = q.x - m.x, dz = q.z - m.z;
-      if (r === m.by || apart(r, m) || Math.hypot(dx, dz) > reach) continue;
+      if (r === m.by || r.out || apart(r, m) || Math.hypot(dx, dz) > reach) continue;
       const fx = Math.sin(m.heading), fz = Math.cos(m.heading);
-      weapons.hit(r, { by: m.by, ux: fx, uz: fz, right: dx * -fz + dz * fx, slow, shove });
+      weapons.hit(r, { by: m.by, ux: fx, uz: fz, right: dx * -fz + dz * fx, slow, shove, hurt });
       return true;
     }
     for (const { body } of things) {
@@ -167,7 +168,7 @@ export function createPowerups({ track, racers, things, weapons, random }, hear)
         }
         for (const r of racers) {
           const q = at(r);
-          if (r.gear.item || Math.hypot(q.x - p.x, q.z - p.z) > POWER.reach) continue;
+          if (r.out || r.gear.item || Math.hypot(q.x - p.x, q.z - p.z) > POWER.reach) continue;
           r.gear.item = p.kind;
           r.gear.held = 0;
           p.gone = POWER.back;
@@ -182,7 +183,7 @@ export function createPowerups({ track, racers, things, weapons, random }, hear)
         s.age += dt;
         for (const r of racers) {
           const q = at(r);
-          if (r.gear.slide || r.gear.safe || (r === s.by && s.age < 1.5) || apart(r, s) || Math.hypot(q.x - s.x, q.z - s.z) > POWER.oil.reach) continue;
+          if (r.out || r.gear.slide || r.gear.safe || (r === s.by && s.age < 1.5) || apart(r, s) || Math.hypot(q.x - s.x, q.z - s.z) > POWER.oil.reach) continue;
           if (Math.hypot(r.car.vx, r.car.vz) < 6 || weapons.blocked(r)) continue;
           r.gear.slide = POWER.oil.slide;
           // The tail steps out towards the side it is already leaning to.

@@ -41,6 +41,7 @@ async function boot() {
     if (sim?.place !== place) {
       sim = sims[place] ??= createSim(RAPIER, place);
       if (sim.track) sim.setRaces(hud.races());
+      if (sim.fight && hud.skill() !== undefined) sim.setSkill(hud.skill());
       handOut();
       view.load(sim);
       hud.enter(sim);
@@ -51,7 +52,7 @@ async function boot() {
 
   const screens = { start: ['start', 'go'], paused: ['menu', 'resume'], finished: ['results', 'again'], pairing: ['pair', 'unpair'] };
   // What the phone joystick shows in each state: buttons that press the ones here.
-  const phoneButtons = { start: ['go', 'free', 'mapName', 'car'], paused: ['resume', 'restart', 'sound', 'exit'], finished: ['again', 'leave'], driving: ['camera', 'pause'], pairing: ['go', 'free'] };
+  const phoneButtons = { start: ['go', 'arena', 'free', 'mapName', 'car'], paused: ['resume', 'restart', 'sound', 'exit'], finished: ['again', 'leave'], driving: ['camera', 'pause'], pairing: ['go', 'arena', 'free'] };
   const LABELS = { car: 'Car: ', mapName: 'Map: ' };
   const tellPhone = () => remote.show({
     driving: state === 'driving',
@@ -134,6 +135,7 @@ async function boot() {
   $('mapName').onclick = $('nextMap').onclick = () => changeMap(1);
   $('lastMap').onclick = () => changeMap(-1);
   $('unpair').onclick = () => show('start');
+  $('arena').onclick = () => { goTo('fight'); show('driving'); };
   $('free').onclick = () => { goTo('arena'); show('driving'); };
   // Switching app, locking the phone or taking a call pauses the game.
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
@@ -166,7 +168,15 @@ async function boot() {
         view.burst(x, y, z);
         if (you) { view.jolt(8); hud.hurt(); }
       } else if (kind === 'spark' || kind === 'burst' || kind === 'block') view.spark(x, y, z);
-      else if (kind === 'use' && item === 'emp') view.wave(x, y, z);
+      else if (kind === 'ram') { view.spark(x, y, z); if (you) hud.hurt(); }
+      else if (kind === 'out') {
+        view.boom(x, y, z, racer.color);
+        if (you) view.jolt(12); else if (event.by === sim.racers[0]) hud.knockedOut(racer, sim);
+      } else if (kind === 'back') {
+        const n = sim.racers.indexOf(racer);
+        prev[n] = now[n]; // it jumped, so there is nothing in between
+        view.moved(n);
+      } else if (kind === 'use' && item === 'emp') view.wave(x, y, z);
       else if (kind === 'jam' && you) hud.hurt();
     }
   };
@@ -212,7 +222,7 @@ async function boot() {
   requestAnimationFrame(frame);
   go.disabled = false;
   go.textContent = 'Race';
-  $('free').hidden = $('choose').hidden = false;
+  $('free').hidden = $('arena').hidden = $('choose').hidden = false;
   // A phone is too small to be the big screen for another phone.
   $('joystick').hidden = Math.min(screen.width, screen.height) < 500;
   go.focus({ preventScroll: true });
