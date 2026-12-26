@@ -18,7 +18,7 @@ test('every import is used, and every id the scripts ask for is on the page', ()
     const code = read(path);
     for (const [, names] of code.matchAll(/^import \{([^}]+)\}/gm)) {
       for (const name of names.split(',').map((part) => part.split(' as ').pop().trim())) {
-        assert.ok(code.match(new RegExp(`\\b${name}\\b`, 'g')).length > 1, `${path} imports ${name} and never uses it`);
+        assert.ok(code.split(/[^\w$]+/).filter((word) => word === name).length > 1, `${path} imports ${name} and never uses it`);
       }
     }
     for (const [, id] of code.matchAll(/\$\('(\w+)'\)/g)) assert.ok(pages.includes(`id="${id}"`), `${path} asks for #${id}`);
