@@ -5,11 +5,30 @@ import { CAR, steerLock } from './car.js';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const BRAKING = 6.5; // how hard they plan to brake, m/s²
 
-// corner: how much grip they dare to use, m/s². lane: metres they like to sit off the racing line.
+// The level is how much grip the drivers dare to use in corners, m/s². It follows how well you race.
+export const LEVEL = { min: 3, start: 12, max: 16 };
+export const clampLevel = (level) => clamp(Number(level) || LEVEL.start, LEVEL.min, LEVEL.max);
+
+// Lap times this car does at each level, measured with a driver alone on the track.
+// Measure them again if the track or the car changes.
+const LAPS_AT = [
+  [3, 57.7], [4, 51.3], [5, 47.4], [6, 44.7], [7, 42.7], [8, 41.2], [9, 40], [10, 39],
+  [11, 38.2], [12, 37.5], [13, 36.9], [14, 36.4], [15, 36], [16, 35.8],
+];
+export function levelOf(lap) {
+  if (lap >= LAPS_AT[0][1]) return LAPS_AT[0][0];
+  for (let i = 1; i < LAPS_AT.length; i++) {
+    const [low, slow] = LAPS_AT[i - 1], [high, quick] = LAPS_AT[i];
+    if (lap >= quick) return low + ((slow - lap) / (slow - quick)) * (high - low);
+  }
+  return LEVEL.max;
+}
+
+// share: how good each one is next to the level. lane: metres they like to sit off the racing line.
 export const DRIVERS = [
-  { name: 'Vega', color: '#ff3d7f', corner: 9, lane: 0 },
-  { name: 'Bolt', color: '#ffb43d', corner: 8.2, lane: -1.4 },
-  { name: 'Nova', color: '#8f7bff', corner: 7.5, lane: 1.4 },
+  { name: 'Vega', color: '#ff3d7f', share: 1.09, lane: 0 },
+  { name: 'Bolt', color: '#ffb43d', share: 1, lane: -1.4 },
+  { name: 'Nova', color: '#8f7bff', share: 0.92, lane: 1.4 },
 ];
 
 // The fastest speed at each point that still lets the car slow down for what comes next.
@@ -24,12 +43,13 @@ function speeds(corner) {
 }
 
 export function createDriver({ corner, lane }) {
-  const plan = speeds(corner);
+  let plan = speeds(corner);
   const fresh = () => ({ shift: lane, stuck: 0, back: 0 });
   let me = fresh();
 
   return {
     reset() { me = fresh(); },
+    setCorner(next) { plan = speeds(next); },
 
     // racer: { car, at: { index, along, side } }. pace: 1 is flat out. Returns the same shape as the player's controls.
     drive(racer, others, dt, pace = 1) {
@@ -41,16 +61,19 @@ export function createDriver({ corner, lane }) {
       me.stuck = speed < 2 ? me.stuck + dt : 0;
       if (me.stuck > 1.2) { me.stuck = 0; me.back = 1.1; }
 
-      // Pull over to pass a slower car ahead.
+      // Pass a slower car: pick a side, and stay on it until the other car is well behind.
       let want = lane, limit = Infinity;
+      const mine = clamp(line[at.index] + lane, -ROAD + 2.2, ROAD - 2.2);
       for (const o of others) {
-        const ahead = (((o.at.along - at.along) % TRACK.length) + TRACK.length) % TRACK.length;
-        if (ahead < 2 || ahead > 9 + speed * 0.45) continue;
-        const theirs = Math.hypot(o.car.vx, o.car.vz);
-        if (theirs > speed + 1 || Math.abs(o.at.side - at.side) > 3.2) continue;
-        const room = o.at.side > 0 ? -1 : 1;
-        want = o.at.side + room * 3.6 - line[at.index];
-        if (ahead < 7 && Math.abs(o.at.side - at.side) < 1.8) limit = theirs + 1.5;
+        let ahead = (((o.at.along - at.along) % TRACK.length) + TRACK.length) % TRACK.length;
+        if (ahead > TRACK.length / 2) ahead -= TRACK.length;
+        if (ahead < -6 || ahead > 9 + speed * 0.45) continue;
+        const theirs = Math.hypot(o.car.vx, o.car.vz), beside = at.side - o.at.side;
+        if ((ahead > 6 && theirs > speed + 1) || Math.abs(mine - o.at.side) > 3.2) continue;
+        let way = Math.abs(beside) > 1.2 ? Math.sign(beside) : o.at.side > 0 ? -1 : 1;
+        if (Math.abs(o.at.side + way * 3.4) > ROAD - 2) way = -way; // no room there
+        want = o.at.side + way * 3.4 - line[at.index];
+        if (ahead > 0 && ahead < 7 && Math.abs(beside) < 1.8) limit = theirs + 1.5;
       }
       me.shift += clamp(want - me.shift, -4 * dt, 4 * dt);
 

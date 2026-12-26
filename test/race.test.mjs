@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import RAPIER from '../vendor/rapier.mjs';
 import { createSim, STEP, LAPS } from '../src/sim.js';
-import { createDriver } from '../src/driver.js';
+import { createDriver, LEVEL } from '../src/driver.js';
 import { TRACK, ROAD } from '../src/track.js';
 import { placeCar } from '../src/car.js';
 
@@ -10,13 +10,17 @@ await RAPIER.init();
 const idle = { steer: 0, throttle: 0, brake: 0 };
 const onRoad = (sim) => sim.racers.every((r) => Math.abs(r.at.side) < ROAD + 0.3);
 
-// Runs a race with a driver of the given skill in your seat.
-function race(corner, seconds = 200) {
-  const sim = createSim(RAPIER, 'track'), me = createDriver({ corner, lane: 0 });
+// Runs one race with a driver of the given skill in your seat, until you and everyone else finish.
+function race(sim, corner, seconds = 260) {
+  const me = createDriver({ corner, lane: 0 });
+  sim.reset();
   while (sim.clock < seconds && !sim.racers.every((r) => r.finish)) {
     sim.step(sim.clock < 0 ? idle : me.drive(sim.racers[0], sim.racers.slice(1), STEP));
+    if (sim.clock > 0 && Math.random() < 0.01) assert.ok(onRoad(sim));
   }
-  return sim;
+  const you = sim.racers[0], best = Math.min(...sim.racers.slice(1).map((r) => r.finish));
+  assert.ok(sim.racers.every((r) => r.finish), 'everyone finishes');
+  return { won: you.finish < best, behind: you.finish - best };
 }
 
 test('nobody moves during the countdown', () => {
@@ -25,17 +29,34 @@ test('nobody moves during the countdown', () => {
   assert.ok(Math.abs(sim.pose().x - before) < 0.01);
 });
 
-test('a race finishes, and a quick player can win it', () => {
-  const sim = race(11);
-  assert.ok(sim.racers.every((r) => r.finish > 90 && r.finish < 180), sim.racers.map((r) => r.finish).join());
-  assert.equal(sim.order()[0].name, 'You');
-  assert.ok(onRoad(sim));
+test('the drivers get quicker for a quick player, who can still win', () => {
+  const sim = createSim(RAPIER, 'track');
+  sim.setLevel(8);
+  const runs = Array.from({ length: 5 }, () => race(sim, 14));
+  assert.ok(sim.level > 9.5, `level ${sim.level}`);
+  assert.ok(runs.some((r) => r.won));
+  assert.ok(runs.slice(2).every((r) => Math.abs(r.behind) < 6), runs.map((r) => r.behind.toFixed(1)).join());
 });
 
-test('a slow player stays in touch but does not win', () => {
-  const sim = race(4.5), order = sim.order(), you = sim.racers[0];
-  assert.notEqual(order[0], you);
-  assert.ok(you.finish - order[0].finish < 15, `gap ${you.finish - order[0].finish}`);
+test('the drivers ease off for a slow player until the race is close', () => {
+  const sim = createSim(RAPIER, 'track');
+  const runs = Array.from({ length: 5 }, () => race(sim, 5));
+  assert.ok(sim.level < 7, `level ${sim.level}`);
+  assert.ok(Math.abs(runs.at(-1).behind) < 6, runs.map((r) => r.behind.toFixed(1)).join());
+});
+
+test('winning always makes the next race harder', () => {
+  const sim = createSim(RAPIER, 'track');
+  sim.setLevel(6);
+  assert.ok(race(sim, 14).won);
+  assert.ok(sim.level >= 6 * 1.06);
+});
+
+test('a missing or broken saved level falls back to the starting one', () => {
+  const sim = createSim(RAPIER, 'track');
+  for (const bad of [undefined, null, 'x', NaN]) { sim.setLevel(bad); assert.equal(sim.level, LEVEL.start); }
+  sim.setLevel(99);
+  assert.equal(sim.level, LEVEL.max);
 });
 
 test('a driver who is spun around gets going again', () => {

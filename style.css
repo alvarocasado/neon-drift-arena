@@ -42,8 +42,8 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 #order li { display: flex; gap: 12px; padding: 7px 4px; border-bottom: 1px solid #28f0e030; }
 #order li span:nth-child(2) { flex: 1; text-align: left; }
 #order .you { color: var(--cyan); font-weight: 700; }
-#record { margin: 0; font-size: 15px; }
-#record:empty { display: none; }
+#record, #next { margin: 0; font-size: 15px; }
+#record:empty, #next:empty { display: none; }
 #tools { position: absolute; right: var(--right); top: var(--top); display: flex; gap: 10px; }
 #tools button {
   pointer-events: auto; min-height: 44px; padding: 0 16px; border-radius: 10px;

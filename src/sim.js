@@ -2,11 +2,12 @@
 import { createCar, stepCar, placeCar, readHeading } from './car.js';
 import { buildArena, START } from './arena.js';
 import { buildTrack, grid, TRACK } from './track.js';
-import { createDriver, DRIVERS } from './driver.js';
+import { createDriver, DRIVERS, LEVEL, clampLevel, levelOf } from './driver.js';
 
 export const STEP = 1 / 120;
 export const LAPS = 3;
 const COUNTDOWN = 3;
+const STANDING_START = 3; // seconds the first lap loses getting up to speed
 
 // place: 'arena' is free driving on your own, 'track' is a race against the computer drivers.
 export function createSim(RAPIER, place = 'arena') {
@@ -21,7 +22,7 @@ export function createSim(RAPIER, place = 'arena') {
     color: i ? DRIVERS[i - 1].color : '#28f0e0',
     car: createCar(RAPIER, world, start),
     start,
-    driver: racing ? createDriver(i ? DRIVERS[i - 1] : { corner: 10, lane: 0 }) : null,
+    driver: racing ? createDriver({ corner: LEVEL.start * (i ? DRIVERS[i - 1].share : 0.8), lane: i ? DRIVERS[i - 1].lane : 0 }) : null,
     at: null, total: 0, lapStart: 0, bestLap: 0, finish: 0, laps: -1,
   }));
   const you = racers[0], car = you.car;
@@ -31,6 +32,8 @@ export function createSim(RAPIER, place = 'arena') {
     driftTime: 0, lastDrift: 0, bestDrift: 0,
     bump: 0,         // size of the knock in the latest step, as a change of speed in m/s
     clock: 0,        // race time in seconds, negative during the countdown
+    level: LEVEL.start, // how good the computer drivers are
+    before: LEVEL.start, // and how good they were at the start of this race
     wrongWay: 0,     // seconds spent driving backwards along the track
 
     step(input) {
@@ -64,7 +67,13 @@ export function createSim(RAPIER, place = 'arena') {
       if (racing) follow();
     },
 
+    setLevel(level) {
+      sim.level = clampLevel(level);
+      racers.slice(1).forEach((r, i) => r.driver?.setCorner(sim.level * DRIVERS[i].share));
+    },
+
     reset() {
+      sim.before = sim.level;
       for (const r of racers) {
         placeCar(r.car, r.start);
         Object.assign(r, { total: 0, lapStart: 0, bestLap: 0, finish: 0, laps: -1 });
@@ -88,8 +97,22 @@ export function createSim(RAPIER, place = 'arena') {
     order: () => [...racers].sort((a, b) => (a.finish || Infinity) - (b.finish || Infinity) || b.total - a.total),
   };
 
-  // Drivers far ahead of you ease off a little, and those behind push, so the race stays close.
-  const pace = (r) => 1 + Math.max(-0.25, Math.min(0.04, (you.total - r.total) / 500));
+  // Drivers well ahead of you ease off a touch, and those behind push, so the race stays close.
+  const pace = (r) => {
+    const gap = you.total - r.total;
+    return 1 + Math.max(-0.1, Math.min(0.04, (gap < 0 ? Math.min(0, gap + 25) : gap) / 600));
+  };
+
+  // After each of your laps the drivers move towards the level you just drove at.
+  function adapt(lap, opening) {
+    const yours = levelOf(opening ? lap - STANDING_START : lap);
+    sim.setLevel(sim.level * Math.max(0.85, Math.min(1.2, 1 + 0.6 * (yours / sim.level - 1))));
+    if (!you.finish) return;
+    // Win, and they always come back quicker. Lose by a whisker, and they hold their level.
+    const first = sim.order()[0];
+    if (first === you) sim.setLevel(Math.max(sim.level, sim.before * 1.06));
+    else if (you.finish - first.finish < 1.5) sim.setLevel(Math.max(sim.level, sim.before * 0.96));
+  }
 
   function follow() {
     for (const r of racers) {
@@ -108,6 +131,7 @@ export function createSim(RAPIER, place = 'arena') {
           const time = sim.clock - r.lapStart;
           r.bestLap = r.bestLap ? Math.min(r.bestLap, time) : time;
           if (lap >= LAPS) r.finish = sim.clock;
+          if (r === you) adapt(time, lap === 1);
         }
         r.lapStart = lap > 0 ? sim.clock : 0;
       }

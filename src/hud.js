@@ -82,8 +82,11 @@ export function createHud() {
       const you = sim.racers[0], old = best(), beat = (a, b) => !b || a < b;
       const race = beat(you.finish, old.race), lap = beat(you.bestLap, old.lap);
       write('record', `Best lap ${time(you.bestLap)}${old.race && race ? '. Your fastest race yet' : old.lap && lap ? '. Your fastest lap yet' : ''}`);
-      try { localStorage.setItem(KEY, JSON.stringify({ race: race ? you.finish : old.race, lap: lap ? you.bestLap : old.lap })); } catch { /* private browsing */ }
+      const change = sim.level / sim.before;
+      write('next', change > 1.03 ? 'The drivers will be quicker next time.' : change < 0.97 ? 'The drivers will take it a little easier next time.' : '');
+      try { localStorage.setItem(KEY, JSON.stringify({ race: race ? you.finish : old.race, lap: lap ? you.bestLap : old.lap, level: sim.level })); } catch { /* private browsing */ }
     },
+    level: () => best().level, // where the drivers' level was left on this device
     showBest() {
       const { race, lap } = best();
       write('best', race ? `Your best race ${time(race)}, best lap ${time(lap)}` : '');
