@@ -5,11 +5,11 @@ import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 
 export const CARS = [
-  { id: 'supercar', name: 'Supercar', lampY: 0.6, tailY: 0.85 },
+  { id: 'supercar', name: 'Supercar', lampY: 0.62, tailY: 0.68 },
   { id: 'muscle', name: 'Muscle car', lampY: 0.62, tailY: 0.75 },
   { id: 'rally', name: 'Rally car', lampY: 0.75, tailY: 0.72 },
-  { id: 'suv', name: 'SUV', lampY: 0.8, tailY: 0.95 },
-  { id: 'sedan', name: 'Sedan', lampY: 0.8, tailY: 0.9 },
+  { id: 'suv', name: 'SUV', lampY: 1.35, tailY: 1.15 },
+  { id: 'sedan', name: 'Sedan', lampY: 0.7, tailY: 0.78 },
 ];
 // Yours first, then the others in turn for the computer drivers.
 export const lineup = (mine, count) => {
@@ -20,7 +20,7 @@ export const lineup = (mine, count) => {
 const LENGTH = 4.4; // the longest a car may look, to match the shape that bumps into things
 const shapes = {};
 
-// The pieces in a file are named after what they are: paint, glass, head, tail, plain,
+// The pieces in a file are named after what they are: paint, tint, glow, glass, head, tail, plain,
 // and wheelFL, wheelFR, wheelRL, wheelRR. The bottom of the tyres is at height 0.
 async function loadShape(id, loader) {
   const { scene } = await loader.loadAsync(`cars/${id}.glb`);
@@ -30,9 +30,8 @@ async function loadShape(id, loader) {
     const [, kind, which] = o.name.match(/^(wheel|[a-z]+)(FL|FR|RL|RR)?/);
     if (which) at[which] = o.position.clone();
     o.geometry.userData.shared = true;
-    for (const map of ['map', 'normalMap', 'roughnessMap', 'metalnessMap']) if (o.material[map]) { o.material[map].anisotropy = 4; o.material[map].userData.shared = true; }
-    // The SUV's wheels are plain white in the file.
-    if (id === 'suv' && which && o.material.map && !/tier/.test(o.material.name)) { o.material.color.set('#7f8892'); o.material.metalness = 0.7; o.material.roughness = 0.35; }
+    for (const map of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']) if (o.material[map]) { o.material[map].anisotropy = 4; o.material[map].userData.shared = true; }
+    if (id === 'suv' && which) o.material.color.setScalar(0.55); // its tyres are pale with dust in the file
     pieces.push({ kind, which, geometry: o.geometry, material: o.material, position: o.position, scale: o.scale });
   });
   // Put the middle of the wheels in the middle of the car, where the driving expects it.
@@ -94,6 +93,23 @@ function drawStickers() {
   t.userData.shared = true;
   return t;
 }
+// For pictures that hold the body paint too: where the picture is see-through, the car's own paint
+// shows, clean and varnished. The red lamps in the picture shine with "glow".
+function overPaint(material, paint, glow) {
+  material.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, { paint: { value: new THREE.Color(paint) }, glow });
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 paint;\nuniform float glow;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        float painted = 1.0 - diffuseColor.a;
+        vec3 lamp = diffuseColor.rgb * diffuseColor.a * smoothstep(0.1, 0.3, diffuseColor.r - 3.0 * max(diffuseColor.g, diffuseColor.b));
+        diffuseColor = vec4(mix(diffuseColor.rgb, paint, painted), 1.0);`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.42, painted);')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 0.5, painted);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += lamp * glow;')
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat *= painted;');
+  };
+  material.customProgramCacheKey = () => 'overPaint';
+}
 function livery(material, { position, scale }, front, back) {
   material.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { stickers: { value: stickers ??= drawStickers() }, at: { value: position }, size: { value: scale }, ends: { value: new THREE.Vector2(front, back) } });
@@ -117,7 +133,7 @@ function livery(material, { position, scale }, front, back) {
 // paint: the colour of the body.
 export function buildBody(id, { paint, reflect }) {
   const { pieces, at, middle, scale, front, back } = shapes[id], { lampY, tailY } = CARS.find((c) => c.id === id);
-  const shell = new THREE.Group(), body = new THREE.Group(), made = new Map(), stops = [];
+  const shell = new THREE.Group(), body = new THREE.Group(), made = new Map(), stops = [], glow = { value: 1 };
   body.scale.setScalar(scale);
   body.position.z = -middle * scale;
   shell.add(body);
@@ -130,7 +146,13 @@ export function buildBody(id, { paint, reflect }) {
     let m;
     if (kind === 'paint') {
       m = varnish();
+      m.aoMap = from.aoMap;
       if (id === 'rally') livery(m, { position, scale: size }, front, back);
+    } else if (kind === 'tint' || kind === 'glow') {
+      m = varnish();
+      const { map, normalMap, roughnessMap, metalnessMap, aoMap } = from;
+      Object.assign(m, { color: new THREE.Color('#ffffff'), map, normalMap, roughnessMap, metalnessMap, aoMap, roughness: from.roughness, metalness: from.metalness });
+      overPaint(m, paint, glow);
     } else {
       m = from.clone();
       if (kind === 'glass') Object.assign(m, { color: new THREE.Color('#0a1016'), roughness: 0.03, metalness: 0.2, opacity: 0.55, transparent: true, depthWrite: false });
@@ -157,7 +179,7 @@ export function buildBody(id, { paint, reflect }) {
   }
   return {
     shell, wheels, radius: at.RL.y * scale,
-    brake: (on) => { for (const m of stops) m.emissiveIntensity = on ? 2.2 : 0.7; },
+    brake: (on) => { for (const m of stops) m.emissiveIntensity = on ? 2.2 : 0.7; glow.value = on ? 5 : 1.6; },
     lamps: { front: (front - middle) * scale, back: (back - middle) * scale, y: lampY * scale },
     tail: tailY * scale,
   };
