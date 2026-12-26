@@ -1,5 +1,4 @@
 // Boost and the gun. Both work on top of the car, so how it drives stays the same.
-import { solid } from './arena.js';
 import { ROAD } from './track.js';
 import { CAR } from './car.js';
 import { clamp } from './math.js';
@@ -27,7 +26,7 @@ export const GUN = {
 export const armed = () => ({ boost: 0.5, boosting: false, reload: 0, safe: 0, mercy: 0, spent: false, item: null, held: 0, pressed: false, nitro: 0, shield: false, jam: 0, slide: 0 });
 
 // harm: takes health from a car that was hit, in arena mode.
-export function createWeapons({ track, racers, things, harm }, hear) {
+export function createWeapons({ track, arena, racers, things, harm }, hear) {
   const shots = [];
 
   const offRoad = (s) => {
@@ -35,7 +34,7 @@ export function createWeapons({ track, racers, things, harm }, hear) {
       s.at = track.locate(s.x, s.z, s.at.index);
       return Math.abs(s.at.side) > ROAD - 0.2;
     }
-    return solid(s.x, s.z);
+    return arena.solid(s.x, s.z);
   };
 
   // How close the shot's path in this step came to a point, and how far to its right that point was.

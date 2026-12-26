@@ -1,9 +1,10 @@
 // The places to drive: the floor, the arena, the roads, the loose things and the city around them.
-// The beach has its own file, beach.js.
+// The beach has its own file, beach.js, and so do the Miami arenas, stages.js.
 import * as THREE from '../vendor/three.module.js';
-import { PILLARS, KINDS, walls } from './arena.js';
-import { CYAN, HOT, picture, flat } from './paint.js';
-import { buildBeach } from './beach.js';
+import { KINDS } from './arena.js';
+import { HOT, picture, flat } from './paint.js';
+import { buildBeach, placer } from './beach.js';
+import { STAGES } from './stages.js';
 import { ROAD, WALL_HEIGHT } from './track.js';
 
 function buildFloor(scene) {
@@ -24,26 +25,22 @@ function buildFloor(scene) {
 }
 
 // The arena's walls and pillars.
-function buildWalls(scene) {
+function buildWalls(scene, { walls, round, color }) {
   const face = picture(64, 128, (g, w, h) => {
     g.fillStyle = '#0a1220';
     g.fillRect(0, 0, w, h);
     const f = g.createLinearGradient(0, 0, 0, h);
-    f.addColorStop(0, '#28f0e0');
-    f.addColorStop(0.1, '#28f0e0');
-    f.addColorStop(0.16, '#28f0e055');
-    f.addColorStop(0.6, '#28f0e000');
+    f.addColorStop(0, color);
+    f.addColorStop(0.1, color);
+    f.addColorStop(0.16, `${color}55`);
+    f.addColorStop(0.6, `${color}00`);
     g.fillStyle = f;
     g.fillRect(0, 0, w, h);
   });
   const side = new THREE.MeshBasicMaterial({ map: face });
-  const cap = new THREE.MeshBasicMaterial({ color: CYAN });
-  for (const w of walls()) {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w.hx * 2, w.h, w.hz * 2), [side, side, cap, cap, side, side]);
-    mesh.position.set(w.x, w.h / 2, w.z);
-    mesh.rotation.y = w.turn;
-    scene.add(mesh);
-  }
+  const cap = new THREE.MeshBasicMaterial({ color });
+  placer(scene)(new THREE.BoxGeometry(1, 1, 1), [side, side, cap, cap, side, side], walls.map((w) => ({ x: w.x, y: w.h / 2, z: w.z, turn: w.turn, scale: [w.hx * 2, w.h, w.hz * 2] })));
+  if (!round.length) return;
 
   const hot = picture(64, 128, (g, w, h) => {
     g.fillStyle = '#120a18';
@@ -54,13 +51,13 @@ function buildWalls(scene) {
   const pillarSide = new THREE.MeshBasicMaterial({ map: hot });
   const pillarCap = new THREE.MeshBasicMaterial({ color: '#2a1022' });
   const ring = new THREE.MeshBasicMaterial({ color: HOT, transparent: true, opacity: 0.35, depthWrite: false });
-  for (const p of PILLARS) {
-    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(p.r, p.r, 4, 40), [pillarSide, pillarCap, pillarCap]);
-    mesh.position.set(p.x, 2, p.z);
+  for (const [x, z, r] of round) {
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 4, 40), [pillarSide, pillarCap, pillarCap]);
+    mesh.position.set(x, 2, z);
     scene.add(mesh);
-    const line = new THREE.Mesh(new THREE.RingGeometry(p.r + 7, p.r + 7.35, 72), ring);
+    const line = new THREE.Mesh(new THREE.RingGeometry(r + 7, r + 7.35, 72), ring);
     line.rotation.x = -Math.PI / 2;
-    line.position.set(p.x, 0.02, p.z);
+    line.position.set(x, 0.02, z);
     scene.add(line);
   }
 }
@@ -261,8 +258,9 @@ function buildCity(scene) {
 // Builds everything that stands around in a place. Returns a function that keeps the far things around you.
 export function buildPlace(stage, sim) {
   if (sim.track) buildRoad(stage, sim.track);
-  else buildWalls(stage);
   if (sim.track?.look === 'beach') return buildBeach(stage, sim.track);
+  if (STAGES[sim.arena?.look]) return STAGES[sim.arena.look](stage, sim.arena);
+  if (sim.arena) buildWalls(stage, sim.arena);
   buildFloor(stage);
   const city = buildCity(stage);
   return ({ x, z }) => { city.position.x = x; city.position.z = z; };

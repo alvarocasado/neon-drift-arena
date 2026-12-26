@@ -107,11 +107,11 @@ h1 { margin: 0 0 8px; font-size: clamp(36px, 9vw, 60px); line-height: 1; font-we
 #maps h2, #cars h2 { margin-bottom: 12px; }
 #cars p { margin: 0 0 12px; max-width: 320px; }
 #cars .pick { margin-bottom: 12px; }
-#cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 12px; }
-#cards button { display: grid; gap: 2px; padding: 10px 8px; background: #05080fd8; line-height: 1.25; }
-#cards svg { width: 100%; height: 110px; margin-bottom: 4px; }
-#cards path { vector-effect: non-scaling-stroke; }
-#cards span { min-height: 1.25em; font-size: 15px; font-variant-numeric: tabular-nums; }
+.cards { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; margin-bottom: 12px; }
+.cards button { display: grid; gap: 2px; padding: 10px 8px; background: #05080fd8; line-height: 1.25; }
+.cards svg { width: 100%; height: 110px; margin-bottom: 4px; }
+.cards path { vector-effect: non-scaling-stroke; }
+.cards span { min-height: 1.25em; font-size: 15px; font-variant-numeric: tabular-nums; }
 #toHome { padding: 0 22px; }
 .pick { display: flex; gap: 8px; }
 .pick button { min-height: 48px; min-width: 48px; padding: 0; }
@@ -123,14 +123,14 @@ a { color: var(--cyan); }
 #go:disabled { background: #28f0e050; color: var(--ink); cursor: default; }
 .forTouch { display: none; }
 @media (pointer: coarse) { .forTouch { display: block; } .forKeys { display: none; } }
-@media (max-aspect-ratio: 1) { #cards { grid-template-columns: 1fr 1fr; } #start button { display: block; width: 100%; max-width: 340px; margin-bottom: 10px; } }
+@media (max-aspect-ratio: 1) { .cards { grid-auto-flow: row; grid-template-columns: 1fr 1fr; } #start button { display: block; width: 100%; max-width: 340px; margin-bottom: 10px; } }
 @media (max-height: 430px) { /* a phone on its side */
   #drift { top: var(--top); }
   #map { top: var(--top); right: calc(var(--right) + 200px); }
   #touch { --pad: 80px; }
   #start h1 { font-size: 34px; }
   h2 { font-size: 30px; }
-  #cards svg { height: 84px; }
+  .cards svg { height: 84px; }
   #results > div { gap: 6px; }
   #results button { min-height: 44px !important; }
   #order li { padding: 3px 4px; font-size: 15px; }

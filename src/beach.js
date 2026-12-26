@@ -7,11 +7,11 @@ import { ROAD } from './track.js';
 const PINK = '#ff4fa3', TEAL = '#2ee6d6', GOLD = '#ffc36b', LILAC = '#b18cff', BLUE = '#5fb4ff';
 
 // The same numbers every time, so a map always looks the same
-function dice(seed) {
+export function dice(seed) {
   return () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 }
 
-function tiled(w, h, draw, across, down) {
+export function tiled(w, h, draw, across, down) {
   const t = picture(w, h, draw);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(across, down);
@@ -20,8 +20,9 @@ function tiled(w, h, draw, across, down) {
 }
 
 // Sand up to the shore, wet sand, foam, and water with light on the waves.
-function buildShore(stage, shore) {
-  const sand = tiled(256, 256, (g, w) => {
+// The land can also have a floor of its own.
+export function buildShore(stage, shore, floor) {
+  const sand = floor ?? tiled(256, 256, (g, w) => {
     g.fillStyle = '#140d1c';
     g.fillRect(0, 0, w, w);
     const rnd = dice(5);
@@ -65,7 +66,7 @@ function buildShore(stage, shore) {
 }
 
 // The sky goes round once. The ocean and the moon are on one side, the town is on the other.
-function buildSky(stage) {
+export function buildSky(stage) {
   const rnd = dice(11);
   const sky = picture(2048, 256, (g, w, h) => {
     const f = g.createLinearGradient(0, 0, 0, h);
@@ -177,25 +178,24 @@ const front = ([name, , wall, main, second, floors]) => picture(512, 384, (g, w,
   for (let x = 40; x < w; x += 62) g.fillRect(x, h - 50, 10, 50);
 });
 
-export function buildBeach(stage, track) {
-  const { list, count, gap, shore, spot } = track, rnd = dice(23);
-  const clear = (x, z, far) => list.every((p) => (p.x - x) ** 2 + (p.z - z) ** 2 > far * far);
+// Draws many copies of one shape in one go. spots: { x, y, z, turn, scale }, where scale is a number or [x, y, z].
+export function placer(stage) {
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), at = new THREE.Vector3(), size = new THREE.Vector3();
   const place = (geometry, material, spots) => {
     const mesh = new THREE.InstancedMesh(geometry, material, Math.max(1, spots.length));
     mesh.count = spots.length;
     mesh.frustumCulled = false;
-    spots.forEach(({ x, y = 0, z, turn = 0, scale = 1 }, i) => mesh.setMatrixAt(i, m.compose(at.set(x, y, z), q.setFromAxisAngle(up, turn), size.setScalar(scale))));
+    spots.forEach(({ x, y = 0, z, turn = 0, scale = 1 }, i) => mesh.setMatrixAt(i, m.compose(at.set(x, y, z), q.setFromAxisAngle(up, turn), size.set(...(scale.length ? scale : [scale, scale, scale])))));
     stage.add(mesh);
+    return mesh;
   };
+  return place;
+}
 
-  // Hotels face the road, a step back from it, and never on the ocean side.
-  const hotels = [];
-  for (let i = 0; i < count; i += 2) for (const side of [-1, 1]) {
-    const p = list[i], { x, z } = spot(i, side * (ROAD + 16));
-    if (x > shore - 16 || !clear(x, z, ROAD + 12.5) || hotels.some((h) => Math.hypot(h.x - x, h.z - z) < 24)) continue;
-    hotels.push({ x, z, turn: Math.atan2(p.tz * side, -p.tx * side), kind: hotels.length % HOTELS.length });
-  }
+const pool = (wide, deep) => new THREE.PlaneGeometry(wide, deep).rotateX(-Math.PI / 2);
+
+// hotels: { x, z, turn, kind }, where kind is a number in HOTELS
+export function buildHotels(place, hotels) {
   HOTELS.forEach((hotel, kind) => {
     const [, high, wall, main] = hotel, here = hotels.filter((h) => h.kind === kind);
     const face = new THREE.MeshBasicMaterial({ map: front(hotel) }), side = new THREE.MeshBasicMaterial({ color: wall }), roof = new THREE.MeshBasicMaterial({ color: main });
@@ -205,8 +205,26 @@ export function buildBeach(stage, track) {
     place(new THREE.BoxGeometry(3.3, 3, 2).translate(0, high + 1.5, DEEP / 2 - 1), side, here);
     place(new THREE.BoxGeometry(0.25, 5, 0.25).translate(0, high + 4, DEEP / 2 - 0.6), roof, here);
   });
-  const pool = (wide, deep) => new THREE.PlaneGeometry(wide, deep).rotateX(-Math.PI / 2);
   place(pool(30, 22), light(PINK, 0.22, { map: dot }), hotels.map((h) => ({ ...h, y: 0.03 })));
+}
+
+export function buildPalms(place, palms) {
+  place(palm(), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), palms);
+  place(pool(6, 6), light(PINK, 0.45, { map: dot }), palms.map((p) => ({ ...p, y: (p.y ?? 0) + 0.04 })));
+}
+
+export function buildBeach(stage, track) {
+  const { list, count, gap, shore, spot } = track, rnd = dice(23), place = placer(stage);
+  const clear = (x, z, far) => list.every((p) => (p.x - x) ** 2 + (p.z - z) ** 2 > far * far);
+
+  // Hotels face the road, a step back from it, and never on the ocean side.
+  const hotels = [];
+  for (let i = 0; i < count; i += 2) for (const side of [-1, 1]) {
+    const p = list[i], { x, z } = spot(i, side * (ROAD + 16));
+    if (x > shore - 16 || !clear(x, z, ROAD + 12.5) || hotels.some((h) => Math.hypot(h.x - x, h.z - z) < 24)) continue;
+    hotels.push({ x, z, turn: Math.atan2(p.tz * side, -p.tx * side), kind: hotels.length % HOTELS.length });
+  }
+  buildHotels(place, hotels);
 
   const palms = [];
   for (let i = 0; i < count; i += Math.round(15 / gap)) for (const side of [-1, 1]) {
@@ -214,8 +232,7 @@ export function buildBeach(stage, track) {
     if (x > shore - 3 || !clear(x, z, ROAD + 3) || palms.some((p) => Math.hypot(p.x - x, p.z - z) < 8)) continue;
     palms.push({ x, z, turn: rnd() * 6.3, scale: 0.85 + rnd() * 0.4 });
   }
-  place(palm(), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), palms);
-  place(pool(6, 6), light(PINK, 0.45, { map: dot }), palms.map((p) => ({ ...p, y: 0.04 })));
+  buildPalms(place, palms);
 
   const wash = buildShore(stage, shore), sky = buildSky(stage);
   return ({ x, z }, dt) => {

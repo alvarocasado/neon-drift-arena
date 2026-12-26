@@ -4,7 +4,7 @@ A neon car game that runs in the browser on a phone, tablet or laptop.
 
 **Play:** https://alvarocasado.github.io/neon-drift-arena/
 
-Race three laps against three computer drivers, fight them in the arena, or take the place to yourself in free drive.
+Race three laps against three computer drivers, fight them in one of five arenas, or take the place to yourself in free drive.
 
 In the arena everyone fights everyone for three minutes. Shots, missiles and ramming take health. An empty health bar is a knockout, the car is back three seconds later, and the most knockouts wins.
 
@@ -50,7 +50,9 @@ After the first visit it also opens without internet.
 There is no build step. Serve the folder with any static server, for example `python3 -m http.server`, and open it. GitHub Pages publishes the `main` branch as it is.
 
 - `src/car.js`: how the car drives and drifts. The numbers to tune are at the top.
-- `src/arena.js`: the place for arena mode and free drive
+- `src/arenas.js`: the five arenas as lists: walls, blocks, loose things, pick-ups and starting places. Free drive uses the first.
+- `src/arena.js`: builds an arena, and finds the way round what stands in it
+- `src/stages.js`: how the Miami arenas look: the stadium, the port, the rooftop and the art deco street
 - `src/fight.js`: the rules of arena mode: health, ramming, knockouts and the clock. The numbers to tune are at the top.
 - `src/hunter.js`: the computer drivers in arena mode. How you did in earlier fights sets how good they are.
 - `src/maps.js`: the four maps. Each is a list of points the road runs through, with its pick-up spots, look and lap times.
@@ -73,5 +75,7 @@ There is no build step. Serve the folder with any static server, for example `py
 - `vendor/`: Three.js 0.188.0 (MIT), Rapier 0.21.0 (Apache 2.0), PeerJS (MIT) and qrcode-generator (MIT)
 
 **To add a map:** give it points, pick-up spots and a look in `src/maps.js`, run `node tools/measure-laps.mjs <map id>`, copy its line in as `laps`, and run the tests. They check that the road is sound and that all four cars finish.
+
+**To add an arena:** describe it in `src/arenas.js`, give it a look in `src/stages.js`, and run the tests. They check that every start is in the open, that a driver can reach every pick-up, and that a whole fight ends with nobody stuck.
 
 Run the tests with `node --test`.

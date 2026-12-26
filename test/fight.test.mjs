@@ -4,9 +4,10 @@ import RAPIER from '../vendor/rapier.mjs';
 import { createSim, STEP } from '../src/sim.js';
 import { createHunter } from '../src/hunter.js';
 import { placeCar } from '../src/car.js';
-import { FIGHT, SPAWNS, nextSkill } from '../src/fight.js';
+import { FIGHT, nextSkill } from '../src/fight.js';
 import { GUN } from '../src/weapons.js';
-import { solid } from '../src/arena.js';
+import { arenaOf } from '../src/arena.js';
+import { ARENAS } from '../src/arenas.js';
 
 await RAPIER.init();
 const idle = { steer: 0, throttle: 0, brake: 0 };
@@ -15,7 +16,7 @@ const run = (sim, input, seconds) => { for (let t = 0; t < seconds; t += STEP) s
 
 // You and one still car in the open, `gap` metres ahead. The other two are far away. Nobody else drives.
 function duel(gap) {
-  const sim = createSim(RAPIER, 'fight', luck()), [you, them, ...rest] = sim.racers;
+  const sim = createSim(RAPIER, 'yard', luck()), [you, them, ...rest] = sim.racers;
   run(sim, idle, 3.01);
   for (const r of sim.racers.slice(1)) r.driver = { drive: () => idle, reset() {} };
   placeCar(you.car, { x: -20, z: 40, heading: Math.PI / 2 });
@@ -37,7 +38,7 @@ test('four hits knock a car out, which is a point, and it comes back whole', () 
   run(sim, idle, FIGHT.away);
   assert.ok(!them.out && them.health === FIGHT.health && them.gear.safe > 1);
   const p = them.car.body.translation();
-  assert.ok(SPAWNS.some((s) => Math.hypot(s.x - p.x, s.z - p.z) < 1));
+  assert.ok(sim.arena.spawns.some((s) => Math.hypot(s.x - p.x, s.z - p.z) < 1));
 });
 
 test('the car that rams does the damage, and a shield takes it', () => {
@@ -60,13 +61,20 @@ test('a knocked out car is really gone', () => {
   assert.equal(you.health, FIGHT.health);
 });
 
-test('cars come back in the open', () => {
-  for (const { x, z } of SPAWNS) for (const [dx, dz] of [[4, 0], [-4, 0], [0, 4], [0, -4]]) assert.ok(!solid(x + dx, z + dz));
+for (const { id } of ARENAS) test(`${id}: cars come back in the open, and a driver can reach every pick-up`, () => {
+  const { spawns, pickups, things, solid, sees, route } = arenaOf(id);
+  assert.ok(spawns.length >= 4 && new Set(pickups.map(String)).size === pickups.length);
+  for (const [x, z] of pickups) assert.ok(!solid(x, z, 2), `pick-up at ${x}, ${z}`);
+  for (const spot of spawns) {
+    assert.ok(!solid(spot.x, spot.z, 4), `start at ${spot.x}, ${spot.z}`);
+    assert.ok(things.every(([, x, , z]) => Math.hypot(x - spot.x, z - spot.z) > 4), `things at ${spot.x}, ${spot.z}`);
+    for (const [x, z] of pickups) assert.ok(sees(spot, route(spot, { x, z })), `way to ${x}, ${z}`);
+  }
 });
 
-test('a whole fight ends on time with a winner, and nobody gets stuck', () => {
-  const random = luck(11), sim = createSim(RAPIER, 'fight', random), [you, ...others] = sim.racers;
-  const me = createHunter({ pickups: sim.pickups, things: sim.things, random }), still = sim.racers.map(() => 0);
+for (const { id } of ARENAS) test(`${id}: a whole fight ends on time with a winner, and nobody gets stuck`, () => {
+  const random = luck(11), sim = createSim(RAPIER, id, random), [you, ...others] = sim.racers;
+  const me = createHunter({ arena: sim.arena, pickups: sim.pickups, things: sim.things, random }), still = sim.racers.map(() => 0);
   let longest = 0;
   while (!you.finish && sim.clock < FIGHT.lasts + 5) {
     sim.step(you.out || sim.clock < 0 ? idle : me.drive(you, others, STEP));

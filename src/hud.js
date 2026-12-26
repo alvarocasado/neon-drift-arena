@@ -1,7 +1,6 @@
 // Text and map on top of the race. Nothing here changes the game.
 import { LAPS } from './sim.js';
 import { FIGHT } from './fight.js';
-import { outline, PILLARS } from './arena.js';
 import { ITEMS } from './powerups.js';
 import { $, kept } from './page.js';
 
@@ -10,7 +9,7 @@ const count = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`;
 const time = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
 
 const KEY = 'neon-drift-best';
-// What this device remembers: { races, level, maps: { <map>: { race, lap } }, arena: { skill, most } }. Before there were
+// What this device remembers: { races, level, maps: { <map>: { race, lap } }, arena: { skill, places: { <arena>: knockouts } } }. Before there were
 // more maps, the times of the first one stood on their own.
 const best = () => {
   try {
@@ -41,9 +40,13 @@ export function createHud() {
     list.filter((p) => p.deck === 1).forEach((p, i) => over[i ? 'lineTo' : 'moveTo'](...spot(p.x, p.z)));
   };
 
-  const drawArena = () => {
-    drawPlace({ list: outline().map(([x, z]) => ({ x, z })) });
-    for (const { x, z, r } of PILLARS) {
+  const drawArena = ({ outline, round, boxes }) => {
+    drawPlace({ list: outline.map(([x, z]) => ({ x, z })) });
+    for (const [x, z, hx, hz] of boxes) {
+      const [a, b] = spot(x - hx, z - hz), [c, d] = spot(x + hx, z + hz);
+      road.rect(a, b, c - a, d - b);
+    }
+    for (const [x, z, r] of round) {
       const [a, b] = spot(x, z), wide = spot(x + r, z)[0] - a;
       road.moveTo(a + wide, b);
       road.arc(a, b, wide, 0, 7);
@@ -93,11 +96,13 @@ export function createHud() {
   };
 
   const sayNext = (change, least, better) => write('next', change > least ? `The drivers will be ${better} next time.` : change < -least ? 'The drivers will take it a little easier next time.' : '');
+  // Your most knockouts in an arena. Before there were more, those in the first one stood on their own.
+  const bestFight = ({ places, most = 0 } = {}, place) => places?.[place] ?? (place === 'yard' ? most : 0);
   const saveFight = (sim) => {
-    const { score, falls } = sim.racers[0], all = best(), most = all.arena?.most ?? 0;
+    const { score, falls } = sim.racers[0], all = best(), mine = all.arena ?? {}, most = bestFight(mine, sim.place);
     write('record', `You were knocked out ${falls === 1 ? 'once' : falls === 2 ? 'twice' : `${falls} times`}${most && score > most ? '. Your most knockouts yet' : ''}`);
     sayNext(sim.skill - sim.skillBefore, 0.001, 'tougher');
-    kept.set(KEY, JSON.stringify({ ...all, arena: { skill: sim.skill, most: Math.max(most, score) } }));
+    kept.set(KEY, JSON.stringify({ ...all, arena: { skill: sim.skill, places: { ...mine.places, yard: bestFight(mine, 'yard'), [sim.place]: Math.max(most, score) } } }));
   };
 
   return {
@@ -115,7 +120,7 @@ export function createHud() {
     enter(sim) {
       $('race').hidden = $('map').hidden = !sim.track && !sim.fight;
       $('health').hidden = !sim.fight;
-      if (sim.track) drawPlace(sim.track); else if (sim.fight) drawArena();
+      if (sim.track) drawPlace(sim.track); else if (sim.fight) drawArena(sim.arena);
       write('call', '');
       $('call').classList.remove('good');
       cheer.from = -9;
@@ -176,8 +181,8 @@ export function createHud() {
     races: () => { const { races, level } = best(); return races ?? (level ? [level] : []); },
     // Your best in a place, in a few words
     best(place) {
-      const all = best(), race = all.maps[place]?.race, most = all.arena?.most;
-      if (place === 'fight') return most ? `Your best: ${count(most, 'knockout')}` : '';
+      const all = best(), race = all.maps[place]?.race, most = bestFight(all.arena, place);
+      if (most) return `Best ${count(most, 'knockout')}`;
       return race ? `Best ${time(race)}` : '';
     },
   };
