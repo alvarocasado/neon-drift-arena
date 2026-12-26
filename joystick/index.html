@@ -17,7 +17,6 @@
 #panel > div { display: grid; gap: 12px; width: min(320px, 100%); text-align: center; }
 #panel p { margin: 0; }
 #buttons { display: grid; gap: 12px; }
-@media (max-height: 430px) { #panel > div:has(#buttons :nth-child(5)) { width: min(560px, 100%); } #buttons:has(:nth-child(5)) { grid-template-columns: 1fr 1fr; } #buttons :nth-child(5) { grid-column: 1 / -1; } }
 input { font: inherit; font-size: 28px; font-weight: 700; letter-spacing: .2em; text-align: center; text-transform: uppercase; width: 100%; min-height: 56px; border-radius: 12px; border: 1.5px solid #28f0e080; background: #05080f; color: var(--ink); -webkit-user-select: text; user-select: text; touch-action: auto; }
 </style>
 </head>

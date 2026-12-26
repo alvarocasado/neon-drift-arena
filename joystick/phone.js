@@ -35,7 +35,7 @@ function draw() {
           : 'Connecting';
   const make = ([id, text], i) => {
     const button = Object.assign(document.createElement('button'), { type: 'button', textContent: text });
-    if (!driving && i === 0 && !screen.equal) button.className = 'main';
+    if (!driving && i === 0) button.className = 'main';
     onPress(button, () => { if (game?.open && performance.now() - fresh > 300) game.send({ press: id }); });
     return button;
   };
