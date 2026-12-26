@@ -73,6 +73,7 @@ addEventListener('error', (event) => {
     <h2 id="paused">Paused</h2>
     <button id="resume" class="main" type="button">Resume</button>
     <button id="restart" type="button">Restart</button>
+    <button id="sound" type="button">Sound on</button>
     <button id="exit" type="button">Exit</button>
   </div>
 </div>
@@ -101,13 +102,22 @@ addEventListener('error', (event) => {
 <div id="start" class="cover">
   <div>
     <h1>Neon Drift Arena</h1>
-    <p>Three laps against three drivers. Or take the arena to yourself and practise your slides.</p>
-    <p class="how forTouch">Slide your left thumb to steer. The car drives itself forward. Hold Brake while you turn to start a drift, let go, and keep steering into it to hold the slide. Drifting fills your boost faster. Drive over a glowing sign to pick up a power-up, then tap its button.</p>
-    <p class="how forKeys">Drive with the arrow keys or WASD. Tap brake while you turn to start a drift, then keep steering into it to hold the slide. Space fires and Shift boosts. Drifting fills your boost faster. Drive over a glowing sign to pick up a power-up, and press E to use it. C changes the view, Esc pauses, R restarts.</p>
+    <p>Three laps against three drivers, or free drive to practise your slides.</p>
+    <div id="garage" role="group" aria-label="Your car" hidden>
+      <button id="lastCar" type="button" aria-label="Previous car">‹</button>
+      <button id="car" type="button"></button>
+      <button id="nextCar" type="button" aria-label="Next car">›</button>
+    </div>
     <button id="go" class="main" type="button" disabled>Loading</button>
     <button id="free" type="button" hidden>Free drive</button>
     <button id="joystick" type="button" hidden>Use phone as joystick</button>
     <p id="best"></p>
+    <details>
+      <summary>How to play</summary>
+      <p class="forTouch">Slide your left thumb to steer. The car drives itself forward. Hold Brake while you turn to start a drift, let go, and keep steering into it to hold the slide. Drifting fills your boost faster. Drive over a glowing sign to pick up a power-up, then tap its button.</p>
+      <p class="forKeys">Drive with the arrow keys or WASD. Tap brake while you turn to start a drift, then keep steering into it to hold the slide. Space fires and Shift boosts. Drifting fills your boost faster. Drive over a glowing sign to pick up a power-up, and press E to use it. C changes the view, Esc pauses, R restarts.</p>
+      <p>Car models: <a href="https://github.com/alvarocasado/neon-drift-arena/blob/main/cars/CREDITS.md">who made them</a> (Eric Chadwick, vinish.dev, CC BY 4.0, changed)</p>
+    </details>
     <p id="why" hidden></p>
   </div>
 </div>

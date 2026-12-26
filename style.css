@@ -22,7 +22,7 @@ body {
 button { font: inherit; color: inherit; cursor: pointer; touch-action: none; }
 button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 
-#hud { position: absolute; inset: 0; pointer-events: none; }
+#hud { position: absolute; inset: 0; pointer-events: none; text-shadow: 0 0 6px #05080f, 0 0 2px #05080f; }
 #speed { position: absolute; left: var(--left); top: var(--top); font-size: 15px; }
 #speed b { font-size: 40px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
 #drift { position: absolute; left: 0; right: 0; top: calc(var(--top) + 52px); text-align: center; }
@@ -87,12 +87,19 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 .cover button:not(.main) { min-height: 52px; border: 1.5px solid #28f0e080; border-radius: 12px; background: #05080fb0; font-size: 18px; }
 h2 { margin: 0 0 4px; font-size: 40px; line-height: 1; font-weight: 700; letter-spacing: -.02em; }
 h1 { margin: 0 0 8px; font-size: clamp(36px, 9vw, 60px); line-height: 1; font-weight: 700; letter-spacing: -.02em; }
-#start p { margin: 0 0 12px; }
+#start p { margin: 0 0 12px; max-width: 340px; }
 .main {
   min-height: 56px; padding: 0 34px; border: 0; border-radius: 12px;
   background: var(--cyan); color: #04211f; font-size: 20px; font-weight: 700;
 }
 #go, #free, #joystick { margin-top: 6px; }
+#start { background: linear-gradient(#05080f00 45%, #05080fd0 100%), linear-gradient(90deg, #05080fc0, #05080f00 55%); }
+#garage { display: flex; gap: 8px; margin: 0 0 12px; }
+#garage button { min-height: 48px; min-width: 48px; padding: 0; }
+#garage #car { width: 150px; font-weight: 600; }
+details { margin-top: 12px; font-size: 15px; }
+summary { cursor: pointer; padding: 6px 0; }
+a { color: var(--cyan); }
 #go { margin-right: 10px; }
 #free { margin-right: 10px; }
 #free, #joystick { padding: 0 22px; min-height: 56px !important; }
