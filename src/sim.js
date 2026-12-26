@@ -1,11 +1,11 @@
 // The whole game without any drawing, so it can also run in tests.
 import { createCar, stepCar, placeCar, readHeading } from './car.js';
-import { buildArena, START } from './arena.js';
+import { arenaOf, buildArena, isArena, START } from './arena.js';
 import { buildTrack, grid, trace, trackOf } from './track.js';
 import { createWeapons, armed } from './weapons.js';
 import { createPowerups } from './powerups.js';
 import { clamp } from './math.js';
-import { createFight, fresh, nextSkill, SKILL, SPAWNS } from './fight.js';
+import { createFight, fresh, nextSkill, SKILL } from './fight.js';
 import { createHunter } from './hunter.js';
 import { createDriver, DRIVERS, LEVEL, clampLevel, levelOf, levelFrom, remember, usable } from './driver.js';
 
@@ -14,17 +14,18 @@ export const LAPS = 3;
 const COUNTDOWN = 3;
 const STANDING_START = 3; // seconds the first lap loses getting up to speed
 
-// place: 'arena' is free driving on your own, and 'fight' is arena mode, in the same place. The id of a map is a race
-// there. In both of those you are up against the computer drivers.
+// place: 'arena' is free driving on your own. The id of an arena is a fight there, and the id of a map is a race there,
+// both against the computer drivers.
 export function createSim(RAPIER, place = 'arena', random = Math.random) {
   const world = new RAPIER.World({ x: 0, y: -14, z: 0 }); // a little heavy, so things land with a thud
   world.timestep = STEP;
-  const fighting = place === 'fight', track = place === 'arena' || fighting ? null : trackOf(place), racing = Boolean(track);
-  const ground = racing ? buildTrack(RAPIER, world, track) : buildArena(RAPIER, world);
+  const fighting = isArena(place), racing = !fighting && place !== 'arena';
+  const track = racing ? trackOf(place) : null, arena = racing ? null : arenaOf(place);
+  const ground = racing ? buildTrack(RAPIER, world, track) : buildArena(RAPIER, world, arena);
   // Your own driver only takes over after the finish, to roll the car to a stop.
   const seats = racing ? [{ name: 'You', share: 1, lane: 0, corner: 0.8 }, ...DRIVERS] : [{ name: 'You' }, ...(fighting ? DRIVERS : [])];
   // You start at the back, so there is always someone to catch.
-  const starts = racing ? [grid(track, DRIVERS.length), ...DRIVERS.map((_, i) => grid(track, i))] : fighting ? SPAWNS : [START];
+  const starts = racing ? [grid(track, DRIVERS.length), ...DRIVERS.map((_, i) => grid(track, i))] : fighting ? arena.spawns : [START];
   const racers = seats.map(({ name, share, lane, corner = share }, i) => ({
     name,
     car: createCar(RAPIER, world, starts[i]),
@@ -39,19 +40,20 @@ export function createSim(RAPIER, place = 'arena', random = Math.random) {
   // Things that happened since the last time someone looked, for the drawing: shots, hits and sparks.
   const news = [];
   const hear = (kind, what) => { if (news.length < 60) news.push({ y: height((what.at ? what : what.racer)?.at), ...what, kind }); };
-  const weapons = createWeapons({ track, racers, things: ground.things, harm: fighting ? (...hit) => fight.harm(...hit) : null }, hear);
-  const power = createPowerups({ track, racers, things: ground.things, weapons, random }, hear);
+  const weapons = createWeapons({ track, arena, racers, things: ground.things, harm: fighting ? (...hit) => fight.harm(...hit) : null }, hear);
+  const power = createPowerups({ track, arena, racers, things: ground.things, weapons, random }, hear);
   const fight = fighting ? createFight({
     racers,
+    spawns: arena.spawns,
     blocked: weapons.blocked,
     place(r, at) { placeCar(r.car, at); r.car.body.setEnabled(true); r.gear = armed(); r.driver?.reset(); },
   }, hear) : null;
-  if (fighting) for (const [i, r] of racers.slice(1).entries()) r.driver = createHunter({ share: DRIVERS[i].share, pickups: power.pickups, things: ground.things, random });
+  if (fighting) for (const [i, r] of racers.slice(1).entries()) r.driver = createHunter({ arena, share: DRIVERS[i].share, pickups: power.pickups, things: ground.things, random });
 
   let drove = []; // the level of each of your laps in this race
   const sim = {
     news, shots: weapons.shots, pickups: power.pickups, missiles: power.missiles, slicks: power.slicks,
-    place, track, fight, height, world, car, racers, things: ground.things,
+    place, track, arena, fight, height, world, car, racers, things: ground.things,
     driftTime: 0, bestDrift: 0,
     bump: 0,         // size of the knock in the latest step, as a change of speed in m/s
     clock: 0,        // race time in seconds, negative during the countdown

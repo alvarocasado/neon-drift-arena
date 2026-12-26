@@ -1,14 +1,6 @@
-// The arena: floor, walls, pillars to drift around and loose things to ram.
+// Turns an arena from arenas.js into walls, pillars and blocks, and answers what is where in it.
+import { ARENAS } from './arenas.js';
 import { facing } from './math.js';
-
-export const ARENA = { x: 95, z: 62, corner: 26 }; // half sizes, and how much each corner is cut
-
-export const PILLARS = [
-  { x: -46, z: 0, r: 7 },
-  { x: 46, z: 0, r: 7 },
-  { x: 0, z: 26, r: 3.5 },
-  { x: 0, z: -26, r: 3.5 },
-];
 
 // Sizes are half extents, except barrels, which use x as the radius.
 export const KINDS = {
@@ -17,62 +9,80 @@ export const KINDS = {
   heavy: { size: [1.5, 1.2, 1.5], mass: 420, color: '#8f7bff' },
 };
 
-export const START = { x: 0, z: 0, heading: Math.PI / 2 };
+export const START = { x: 0, z: 0, heading: Math.PI / 2 }; // in free drive
+const THICK = 1, CELL = 5;
 
-// Whether a shot or a missile here would be in a wall or a pillar.
-export function solid(x, z) {
-  const ax = Math.abs(x), az = Math.abs(z);
-  return ax > ARENA.x || az > ARENA.z || ax + az > ARENA.x + ARENA.z - ARENA.corner || PILLARS.some((p) => Math.hypot(x - p.x, z - p.z) < p.r);
-}
+function build(arena) {
+  const { outline, round, boxes } = arena;
+  const wide = Math.max(...outline.map(([x]) => x)), long = Math.max(...outline.map(([, z]) => z));
+  const turnsRight = outline.reduce((s, [x, z], i) => { const [a, b] = outline[(i + 1) % outline.length]; return s + x * b - a * z; }, 0) < 0;
+  const sides = outline.map(([x, z], i) => {
+    const [a, b] = outline[(i + 1) % outline.length], far = Math.hypot(a - x, b - z), way = turnsRight ? 1 : -1;
+    const nx = (-(b - z) / far) * way, nz = ((a - x) / far) * way; // points out
+    return { nx, nz, edge: x * nx + z * nz, x: (x + a) / 2, z: (z + b) / 2, half: far / 2, turn: Math.atan2(-(b - z), a - x) };
+  });
 
-// The corners of the arena, in order around it
-export const outline = () => {
-  const { x, z, corner } = ARENA;
-  return [[x - corner, z], [x, z - corner], [x, corner - z], [x - corner, -z], [corner - x, -z], [-x, corner - z], [-x, z - corner], [corner - x, z]];
-};
+  // Whether a shot or a missile here would be in a wall, a pillar or a block. room: metres to stay away from them.
+  const solid = (x, z, room = 0) => sides.some((s) => x * s.nx + z * s.nz > s.edge - room)
+    || round.some(([px, pz, r]) => Math.hypot(x - px, z - pz) < r + room)
+    || boxes.some(([px, pz, hx, hz]) => Math.abs(x - px) < hx + room && Math.abs(z - pz) < hz + room);
 
-export function walls() {
-  const { x, z, corner } = ARENA;
-  const t = 1, h = 1.6;
-  const cut = (corner * Math.SQRT2) / 2;
-  const list = [
-    { x: 0, z: z + t, hx: x - corner + t, hz: t, turn: 0 },
-    { x: 0, z: -z - t, hx: x - corner + t, hz: t, turn: 0 },
-    { x: x + t, z: 0, hx: z - corner + t, hz: t, turn: Math.PI / 2 },
-    { x: -x - t, z: 0, hx: z - corner + t, hz: t, turn: Math.PI / 2 },
-  ];
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    const out = t * Math.SQRT1_2;
-    list.push({
-      x: sx * (x - corner / 2 + out), z: sz * (z - corner / 2 + out),
-      hx: cut + t, hz: t, turn: (sx * sz * Math.PI) / 4,
-    });
-  }
-  return list.map((w) => ({ ...w, h }));
-}
+  // Whether nothing stands between two places
+  const sees = (a, b, room = 0) => {
+    const far = Math.hypot(b.x - a.x, b.z - a.z), steps = Math.ceil(far / 2);
+    for (let i = 1; i < steps; i++) if (solid(a.x + ((b.x - a.x) * i) / steps, a.z + ((b.z - a.z) * i) / steps, room)) return false;
+    return true;
+  };
 
-function layout() {
-  const list = [];
-  const add = (kind, x, y, z, turn = 0) => list.push({ kind, x, y, z, turn });
-  // Two pyramids of crates to drive through
-  for (const [px, pz] of [[70, 34], [-70, -34]]) {
-    for (let row = 0; row < 5; row++) {
-      for (let i = 0; i < 5 - row; i++) add('crate', px, 0.6 + row * 1.2, pz + (i - (4 - row) / 2) * 1.24);
+  // The way there: the goal itself when it is in sight, or else the furthest point of the shortest way that is.
+  const across = Math.ceil(wide / CELL) * 2 + 1, down = Math.ceil(long / CELL) * 2 + 1;
+  const spot = (i) => ({ x: ((i % across) - (across - 1) / 2) * CELL, z: (Math.floor(i / across) - (down - 1) / 2) * CELL });
+  let open; // the cells a car fits in, worked out the first time
+  const cell = ({ x, z }) => {
+    const col = Math.round(x / CELL) + (across - 1) / 2, row = Math.round(z / CELL) + (down - 1) / 2;
+    let best = -1, near = Infinity;
+    for (let r = row - 2; r <= row + 2; r++) for (let c = col - 2; c <= col + 2; c++) {
+      if (r < 0 || c < 0 || r >= down || c >= across || !open[r * across + c]) continue;
+      const p = spot(r * across + c), d = Math.hypot(p.x - x, p.z - z);
+      if (d < near) { near = d; best = r * across + c; }
     }
-  }
-  // Barrel clusters
-  for (const [px, pz] of [[70, -34], [-70, 34]]) {
-    for (let a = 0; a < 7; a++) {
-      const r = a ? 1.9 : 0, t = (a / 6) * Math.PI * 2;
-      add('barrel', px + Math.cos(t) * r, 0.8, pz + Math.sin(t) * r);
+    return best;
+  };
+  function route(from, to) {
+    if (sees(from, to, 1.5)) return to;
+    open ??= Array.from({ length: across * down }, (_, i) => { const { x, z } = spot(i); return !solid(x, z, 3); });
+    const start = cell(from), end = cell(to);
+    if (start < 0 || end < 0) return to;
+    const next = new Int16Array(across * down).fill(-1), queue = [end];
+    next[end] = end;
+    for (let k = 0; k < queue.length && next[start] < 0; k++) {
+      const i = queue[k], col = i % across;
+      for (const j of [i - across, i + across, col ? i - 1 : -1, col < across - 1 ? i + 1 : -1]) {
+        if (j >= 0 && j < open.length && open[j] && next[j] < 0) { next[j] = i; queue.push(j); }
+      }
     }
+    if (next[start] < 0) return to;
+    let at = start, seen = spot(start);
+    while (at !== end) {
+      at = next[at];
+      const p = spot(at);
+      if (!sees(from, p, 1.5)) break;
+      seen = p;
+    }
+    return seen;
   }
-  // A gate of barrels down the middle, which rewards a tidy slide
-  for (const px of [-22, 22]) for (const pz of [-9, -5.5, 5.5, 9]) add('barrel', px, 0.8, pz);
-  // Heavy blocks that shove back
-  for (const [px, pz] of [[24, 44], [-24, 44], [24, -44], [-24, -44]]) add('heavy', px, 1.2, pz, 0.4);
-  return list;
+
+  return {
+    ...arena, wide, long, solid, sees, route,
+    spawns: arena.spawns.map(([x, z, degrees]) => ({ x, z, heading: (degrees * Math.PI) / 180 })),
+    walls: sides.map((s) => ({ x: s.x + s.nx * THICK, z: s.z + s.nz * THICK, hx: s.half + THICK, hz: THICK, turn: s.turn, h: 1.6 })),
+  };
 }
+
+const built = {};
+export const isArena = (place) => ARENAS.some((a) => a.id === place);
+// The arena with this id, or the first one, which free drive uses.
+export const arenaOf = (place) => { const arena = ARENAS.find((a) => a.id === place) ?? ARENAS[0]; return (built[arena.id] ??= build(arena)); };
 
 // Things only bump into each other when they share a deck: 1 is on a bridge, 2 is under it, 3 is both.
 export const decks = (deck) => (deck << 16) | deck;
@@ -84,13 +94,14 @@ export function pushWall(RAPIER, world, w) {
   );
 }
 
-export function buildArena(RAPIER, world) {
+export function buildArena(RAPIER, world, { walls, round, boxes, things }) {
   world.createCollider(RAPIER.ColliderDesc.cuboid(160, 1, 160).setTranslation(0, -1, 0).setFriction(0.7));
-  for (const w of walls()) pushWall(RAPIER, world, w);
-  for (const p of PILLARS) {
-    world.createCollider(RAPIER.ColliderDesc.cylinder(12, p.r).setTranslation(p.x, 12, p.z).setFriction(0.1).setRestitution(0.4));
+  for (const w of walls) pushWall(RAPIER, world, w);
+  for (const [x, z, hx, hz] of boxes) pushWall(RAPIER, world, { x, z, hx, hz, turn: 0 });
+  for (const [x, z, r] of round) {
+    world.createCollider(RAPIER.ColliderDesc.cylinder(12, r).setTranslation(x, 12, z).setFriction(0.1).setRestitution(0.4));
   }
-  return addThings(RAPIER, world, layout());
+  return addThings(RAPIER, world, things.map(([kind, x, y, z, turn = 0]) => ({ kind, x, y, z, turn })));
 }
 
 export function addThings(RAPIER, world, list) {

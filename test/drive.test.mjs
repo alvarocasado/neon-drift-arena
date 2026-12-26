@@ -4,9 +4,10 @@ import assert from 'node:assert/strict';
 import RAPIER from '../vendor/rapier.mjs';
 import { createSim, STEP } from '../src/sim.js';
 import { createCar, stepCar } from '../src/car.js';
-import { ARENA } from '../src/arena.js';
+import { arenaOf } from '../src/arena.js';
 
 await RAPIER.init();
+const { wide, long } = arenaOf('yard');
 const hold = (steer = 0, throttle = 1, brake = 0) => ({ steer, throttle, brake });
 
 // An endless empty floor
@@ -82,10 +83,10 @@ test('nothing leaves the arena in a minute of wild driving', () => {
     if (i % 90 === 0) input = random() < 0.2 ? hold(random() * 2 - 1, 0, 1) : hold(random() * 2 - 1);
     sim.step(input);
     const p = sim.pose();
-    assert.ok(Math.abs(p.x) < ARENA.x + 1 && Math.abs(p.z) < ARENA.z + 1, `car at ${p.x}, ${p.z}`);
+    assert.ok(Math.abs(p.x) < wide + 1 && Math.abs(p.z) < long + 1, `car at ${p.x}, ${p.z}`);
   }
   for (const t of sim.things) {
     const p = t.body.translation();
-    assert.ok(Math.abs(p.x) < ARENA.x + 2 && Math.abs(p.z) < ARENA.z + 2 && p.y > -1, `${t.kind} at ${p.x}, ${p.y}, ${p.z}`);
+    assert.ok(Math.abs(p.x) < wide + 2 && Math.abs(p.z) < long + 2 && p.y > -1, `${t.kind} at ${p.x}, ${p.y}, ${p.z}`);
   }
 });

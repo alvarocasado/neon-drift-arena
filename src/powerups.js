@@ -1,5 +1,4 @@
 // Pick-ups on the ground, and what each one does. A car holds one at a time.
-import { solid } from './arena.js';
 import { ROAD } from './track.js';
 import { CAR } from './car.js';
 import { clamp, turnTo } from './math.js';
@@ -22,14 +21,13 @@ export const POWER = {
   emp: { reach: 26, jam: 2 },
 };
 
-// Where they wait: rows across the road, and a loose pattern in the arena.
-const LOOSE = [[14, 14], [-14, 14], [14, -14], [-14, -14], [46, 28], [-46, 28], [46, -28], [-46, -28], [0, 48], [0, -48], [78, 0], [-78, 0]];
-const spots = (track) => (track
+// Where they wait: rows across the road, and a loose pattern in an arena.
+const spots = (track, arena) => (track
   ? track.rows.flatMap((at) => [-5.2, 0, 5.2].map((side) => track.spot(Math.round(at * track.count), side)))
-  : LOOSE.map(([x, z]) => ({ x, y: 0, z })));
+  : arena.pickups.map(([x, z]) => ({ x, y: 0, z })));
 
-export function createPowerups({ track, racers, things, weapons, random }, hear) {
-  const pickups = spots(track).map((p) => ({ ...p, kind: null, gone: 0 }));
+export function createPowerups({ track, arena, racers, things, weapons, random }, hear) {
+  const pickups = spots(track, arena).map((p) => ({ ...p, kind: null, gone: 0 }));
   const missiles = [], slicks = [];
   // Deal the kinds out like cards, so all five keep turning up.
   let deck = [];
@@ -105,7 +103,7 @@ export function createPowerups({ track, racers, things, weapons, random }, hear)
     if (track) { // slide along the walls instead of ending there
       const over = Math.abs(m.at.side) - (ROAD - 0.8), t = track.list[m.at.index];
       if (over > 0) { m.x += t.tz * Math.sign(m.at.side) * over; m.z -= t.tx * Math.sign(m.at.side) * over; }
-    } else if (solid(m.x, m.z)) { hear('burst', m); return true; }
+    } else if (arena.solid(m.x, m.z)) { hear('burst', m); return true; }
 
     for (const r of racers) {
       const q = at(r), dx = q.x - m.x, dz = q.z - m.z;

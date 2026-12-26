@@ -10,13 +10,10 @@ export const FIGHT = {
   ram: { from: 8, each: 1.6, most: 40, rest: 0.6 }, // closing speed that starts to hurt in m/s, damage for each m/s above it, the most, and seconds between two
 };
 
-// Where cars start and come back, all facing the middle. The first four are the places at the start.
-export const SPAWNS = [[-50, -52], [50, 52], [84, -14], [-84, 14], [50, -52], [-50, 52]].map(([x, z]) => ({ x, z, heading: Math.atan2(-x, -z) }));
-
 export const fresh = () => ({ health: FIGHT.health, out: 0, score: 0, falls: 0, dealt: 0, bruised: 0 });
 
 // place: puts a car somewhere, ready to drive. weapons: for the shield, which also takes a ram.
-export function createFight({ racers, place, blocked }, hear) {
+export function createFight({ racers, spawns, place, blocked }, hear) {
   const spot = (r) => r.car.body.translation();
 
   function harm(r, by, amount) {
@@ -40,7 +37,7 @@ export function createFight({ racers, place, blocked }, hear) {
   // Back at the spot furthest from everyone else.
   function comeBack(r) {
     const room = ({ x, z }) => Math.min(...racers.filter((o) => o !== r && !o.out).map((o) => Math.hypot(spot(o).x - x, spot(o).z - z)));
-    const at = SPAWNS.reduce((a, b) => (room(b) > room(a) ? b : a));
+    const at = spawns.reduce((a, b) => (room(b) > room(a) ? b : a));
     r.out = 0;
     r.health = FIGHT.health;
     place(r, at);

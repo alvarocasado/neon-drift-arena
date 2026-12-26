@@ -1,5 +1,4 @@
 // The computer drivers in arena mode. They pick a car, chase it, shoot and ram it, then swing away for the next go.
-import { ARENA, solid } from './arena.js';
 import { CAR, steerLock } from './car.js';
 import { GUN } from './weapons.js';
 import { clamp, turnTo } from './math.js';
@@ -7,9 +6,10 @@ import { clamp, turnTo } from './math.js';
 const LOOKS = [0, 0.2, -0.2, 0.45, -0.45, 0.75, -0.75, 1.1, -1.1, 1.6, -1.6]; // ways to turn, in radians, when something is in front
 const THINK = 1 / 30; // seconds between two looks around
 
-export function createHunter({ share = 1, pickups, things, random }) {
+export function createHunter({ arena, share = 1, pickups, things, random }) {
+  const { solid, maze } = arena;
   const blocks = things.filter((t) => t.kind === 'heavy');
-  const fresh = () => ({ look: 0, way: 0, clear: 40, away: 0, goal: null, prey: null, wait: 1.5 + random() * 2, stuck: 0, back: 0, boost: false, slide: 0, scared: false });
+  const fresh = () => ({ look: 0, way: 0, clear: 40, away: 0, goal: null, prey: null, plan: 0, via: null, wait: 1.5 + random() * 2, stuck: 0, back: 0, boost: false, slide: 0, scared: false });
   let me = fresh(), skill = 0.5;
 
   // How far a car can go this way before it meets something, in metres.
@@ -33,7 +33,14 @@ export function createHunter({ share = 1, pickups, things, random }) {
     return rivals.reduce((a, b) => (a && cost(a) <= cost(b) ? a : b), null);
   }
 
-  const inside = (x, z) => ({ x: clamp(x, 8 - ARENA.x, ARENA.x - 8), z: clamp(z, 8 - ARENA.z, ARENA.z - 8) });
+  // A place to drive to, this far away in this direction. In a maze it must be in the open, so come closer until it is.
+  function away(p, h, far) {
+    const { wide, long } = arena;
+    for (let d = far; ; d -= 4) {
+      const x = clamp(p.x + Math.sin(h) * d, 8 - wide, wide - 8), z = clamp(p.z + Math.cos(h) * d, 8 - long, long - 8);
+      if (!maze || d < 8 || !solid(x, z, 4)) return { x, z };
+    }
+  }
 
   return {
     reset() { me = fresh(); },
@@ -62,7 +69,7 @@ export function createHunter({ share = 1, pickups, things, random }) {
           me.away = flee ? 3 : 3.6 - skill * 3.2 + random() * 0.8;
           me.scared ||= flee;
           const h = car.heading + (random() - 0.5), run = 45 - skill * 22;
-          me.goal = inside(p.x + Math.sin(h) * run, p.z + Math.cos(h) * run);
+          me.goal = away(p, h, run);
         }
         let goal = me.goal;
         if (!me.away) {
@@ -74,6 +81,10 @@ export function createHunter({ share = 1, pickups, things, random }) {
           const near = pickups.filter((s) => s.gone <= 0).map((s) => ({ s, d: Math.hypot(s.x - p.x, s.z - p.z), a: Math.abs(turnTo(car.heading, Math.atan2(s.x - p.x, s.z - p.z))) }))
             .filter(({ d, a }) => d < 28 && a < 0.9).sort((a, b) => a.d + a.a * 15 - b.d - b.a * 15)[0];
           if (near) goal = near.s;
+        }
+        if (maze) {
+          if ((me.plan -= THINK) <= 0) { me.plan = 0.2; me.via = arena.route(p, goal); }
+          goal = me.via;
         }
         // Go for the goal, or the clearest way that is not too far off it.
         const want = Math.atan2(goal.x - p.x, goal.z - p.z), reach = Math.hypot(goal.x - p.x, goal.z - p.z), look = Math.min(12 + speed * 1.1, 45);
@@ -94,7 +105,7 @@ export function createHunter({ share = 1, pickups, things, random }) {
 
       // Where the others are, seen from here
       const fx = Math.sin(car.heading), fz = Math.cos(car.heading);
-      const seen = rivals.map((o) => {
+      const seen = rivals.filter((o) => !maze || arena.sees(p, o.car.body.translation())).map((o) => {
         const q = o.car.body.translation(), ex = q.x - p.x, ez = q.z - p.z, far = Math.hypot(ex, ez);
         const soon = (far / (GUN.speed + speed)) * skill, ax = ex + o.car.vx * soon, az = ez + o.car.vz * soon; // where a shot would meet it
         return { o, far, front: ex * fx + ez * fz, aside: Math.abs(ax * -fz + az * fx) };

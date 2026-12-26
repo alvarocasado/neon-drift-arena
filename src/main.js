@@ -5,14 +5,15 @@ import { createView } from './view.js';
 import { createInput, blockZoom, onPress } from './input.js';
 import { createHud } from './hud.js';
 import { createRemote } from './remote.js';
+import { ARENAS } from './arenas.js';
 import { MAPS } from './maps.js';
-import { cards, createCards } from './menu.js';
+import { createCards } from './menu.js';
 import { turnTo } from './math.js';
 import { $, kept, tab } from './page.js';
 import { createSound } from './sound.js';
 import { CARS, lineup } from './vehicles.js';
 
-const CAR_KEY = 'neon-drift-car', MAP_KEY = 'neon-drift-map';
+const CAR_KEY = 'neon-drift-car', MAP_KEY = 'neon-drift-map', ARENA_KEY = 'neon-drift-place';
 const go = $('go');
 
 async function boot() {
@@ -21,7 +22,7 @@ async function boot() {
   const view = createView($('view'));
   const hud = createHud(), sound = createSound();
   let sim, prev, now, left = 0, last = 0, quiet = 0, after = 0;
-  // start, then maps for a race, then cars, then driving. Also paused, finished and pairing.
+  // start, then maps for a race or a fight, then cars, then driving. Also paused, finished and pairing.
   let state = 'start';
   let mode = 'race'; // what you picked on the start screen: race, fight for the arena, or arena for free drive
   let used = 0; // when the state last changed or the phone last pressed something
@@ -30,8 +31,9 @@ async function boot() {
   let mine = Math.max(0, CARS.findIndex((c) => c.id === kept.get(CAR_KEY)));
   const handOut = () => lineup(CARS[mine].id, sim.racers.length).forEach(({ id, color }, i) => Object.assign(sim.racers[i], { vehicle: id, color }));
 
-  // The map you race on, remembered too
-  let where = (MAPS.find((map) => map.id === kept.get(MAP_KEY)) ?? MAPS[0]).id;
+  // The map you race on and the arena you fight in, remembered too
+  const remembered = (places, key) => (places.find(({ id }) => id === kept.get(key)) ?? places[0]).id;
+  const where = { race: remembered(MAPS, MAP_KEY), fight: remembered(ARENAS, ARENA_KEY) };
 
   const poses = () => sim.racers.map((r) => sim.pose(r));
   const startAgain = () => {
@@ -55,13 +57,14 @@ async function boot() {
 
   const screens = { start: ['start', 'go'], maps: ['maps', ''], cars: ['cars', 'drive'], paused: ['menu', 'resume'], finished: ['results', 'again'], pairing: ['pair', 'unpair'] };
   // What the phone joystick shows in each state: buttons that press the ones here.
-  const phoneButtons = { start: ['go', 'arena', 'free'], maps: [...cards.map(([id]) => id), 'toHome'], cars: ['drive', 'car', 'undo'], paused: ['resume', 'restart', 'sound', 'exit'], finished: ['again', 'leave'], driving: ['camera', 'pause'], pairing: ['go', 'arena', 'free'] };
-  const NAMES = { ...Object.fromEntries(cards), car: () => `Car: ${CARS[mine].name}` };
+  const phoneButtons = { start: ['go', 'arena', 'free'], cars: ['drive', 'car', 'undo'], paused: ['resume', 'restart', 'sound', 'exit'], finished: ['again', 'leave'], driving: ['camera', 'pause'], pairing: ['go', 'arena', 'free'] };
+  const NAMES = { car: () => `Car: ${CARS[mine].name}` };
+  const buttons = () => (state === 'maps' ? [...cards[mode].names.map(([id]) => id), 'toHome'] : phoneButtons[state]);
   const tellPhone = () => remote.show({
     driving: state === 'driving',
-    title: { paused: 'Paused', finished: $('won').textContent, maps: 'Pick a map', cars: 'Pick a car' }[state] ?? '',
+    title: { paused: 'Paused', finished: $('won').textContent, maps: $('pickPlace').textContent, cars: 'Pick a car' }[state] ?? '',
     equal: state === 'maps', // no button is the main one
-    buttons: phoneButtons[state].map((id) => [id, NAMES[id]?.call?.() ?? NAMES[id] ?? $(id).textContent]),
+    buttons: buttons().map((id) => [id, NAMES[id]?.call?.() ?? NAMES[id] ?? $(id).textContent]),
   });
   const inMenu = () => ['start', 'maps', 'cars', 'pairing'].includes(state);
   const show = (next) => {
@@ -71,7 +74,7 @@ async function boot() {
     $('hud').hidden = state !== 'driving';
     input.show(state === 'driving');
     if (state === 'driving') document.activeElement?.blur(); // so the keyboard keeps driving the car
-    else $(screens[state][1] || mapCards.id(where)).focus({ preventScroll: true });
+    else $(screens[state][1] || cards[mode].id(where[mode])).focus({ preventScroll: true });
     view.show(inMenu());
     tellPhone();
   };
@@ -84,27 +87,34 @@ async function boot() {
     startAgain();
     show('driving');
   };
-  const exit = () => { goTo(where); show('start'); };
-  // The menu: what to play, then the map for a race, then the car.
+  const exit = () => { goTo(where.race); show('start'); };
+  // The menu: what to play, then the map or the arena, then the car.
   const play = (what) => {
     mode = what;
-    if (mode === 'race') { mapCards.refresh(); show('maps'); } else pickCar(mode);
+    if (mode === 'arena') return pickCar(mode);
+    $('pickPlace').textContent = mode === 'race' ? 'Pick a map' : 'Pick an arena';
+    $('cards').hidden = mode !== 'race';
+    $('arenas').hidden = mode !== 'fight';
+    cards[mode].refresh();
+    show('maps');
   };
   const pickCar = (place) => {
     goTo(place);
-    const name = MAPS.find((map) => map.id === place)?.name ?? { fight: 'Arena, most knockouts in three minutes', arena: 'Free drive' }[place];
+    const name = [...MAPS, ...ARENAS].find(({ id }) => id === place)?.name ?? 'Free drive';
     $('going').textContent = [name, hud.best(place)].filter(Boolean).join('. ');
     show('cars');
   };
   const back = () => {
-    if (state === 'cars' && mode === 'race') show('maps');
+    if (state === 'cars' && mode !== 'arena') show('maps');
     else if (state === 'cars') exit();
     else if (state === 'maps' || state === 'pairing') show('start');
   };
-  const mapCards = createCards($('cards'), { note: (id) => hud.best(id), onPick(id) { where = id; kept.set(MAP_KEY, id); pickCar(id); } });
+  const choice = (box, places, key) => createCards(box, places, { note: (id) => hud.best(id), onPick(id) { where[mode] = id; kept.set(key, id); pickCar(id); } });
+  const cards = { race: choice($('cards'), MAPS, MAP_KEY), fight: choice($('arenas'), ARENAS, ARENA_KEY) };
+  Object.assign(NAMES, Object.fromEntries([...cards.race.names, ...cards.fight.names]));
   const pause = () => { if (state === 'driving') show('paused'); };
   const remote = createRemote({
-    onPress: (id) => { used = performance.now(); if (phoneButtons[state].includes(id)) $(id).click(); },
+    onPress: (id) => { used = performance.now(); if (buttons().includes(id)) $(id).click(); },
     onChange: (on) => {
       $('joystick').textContent = on ? 'Phone connected' : 'Use phone as joystick';
       if (on) { tellPhone(); if (state === 'pairing') show('start'); }
@@ -229,9 +239,9 @@ async function boot() {
     requestAnimationFrame(frame);
   };
 
-  goTo(where);
+  goTo(where.race);
   nameCar();
-  mapCards.refresh();
+  for (const set of Object.values(cards)) set.refresh();
   view.show(true);
   requestAnimationFrame(frame);
   go.disabled = false;
