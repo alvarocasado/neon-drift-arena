@@ -2,7 +2,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { CAR } from './car.js';
 import { buildCar, reflections } from './cars.js';
-import { buildMarks, buildPowerups, buildShots, buildSmoke, buildTrails } from './effects.js';
+import { buildHealth, buildMarks, buildPowerups, buildShots, buildSmoke, buildTrails } from './effects.js';
 import { turnTo } from './math.js';
 import { NIGHT, calm, discard } from './paint.js';
 import { buildPlace, buildThings } from './scenery.js';
@@ -24,7 +24,7 @@ export function createView(canvas) {
   const marks = buildMarks(scene);
   const smoke = buildSmoke(scene);
   const moveShots = buildShots(scene), trails = buildTrails(scene);
-  let sim, stage, models = [], surround, moveThings, powerups;
+  let sim, stage, models = [], surround, moveThings, powerups, moveHealth;
 
   // From above, a bridge would hide you while you drive under it. Then everything over this height is left out.
   const lid = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e4);
@@ -133,6 +133,16 @@ export function createView(canvas) {
     burst(x, y, z) { for (let i = 0; i < 10; i++) smoke.puff(x, y + 0.8, z, 4); },
     spark(x, y, z) { for (let i = 0; i < 4; i++) smoke.puff(x, y + 0.8, z, 2.5); },
     wave(x, y, z) { powerups.wave(x, y, z); },
+    // A knocked out car goes up in a ring of its own colour.
+    boom(x, y, z, color) {
+      powerups.wave(x, y, z, color, 11);
+      for (let i = 0; i < 26; i++) smoke.puff(x, y + 0.8, z, 7);
+    },
+    // Car n is somewhere else now.
+    moved(n) {
+      trails.forget(n);
+      if (!n) camYaw = sim.car.heading;
+    },
     restart() { camYaw = sim.car.heading; marks.clear(); trails.clear(); powerups.clear(); },
 
     // On the start screen the camera walks around your car instead of following it.
@@ -161,6 +171,7 @@ export function createView(canvas) {
       surround = buildPlace(stage, sim);
       moveThings = buildThings(stage, sim.things);
       powerups = buildPowerups(stage, sim, smoke);
+      moveHealth = sim.fight ? buildHealth(stage, sim.racers) : null;
       this.dress();
       this.restart();
     },
@@ -171,14 +182,14 @@ export function createView(canvas) {
       const [pose] = poses;
       models.forEach((model, n) => moveCar(model, sim.racers[n].car, poses[n], n, n ? sim.racers[n].car.pull < -3 : braking, dt));
       models.forEach(({ flames, bubble, car: body }, n) => {
-        const { gear } = sim.racers[n];
+        const { gear, out } = sim.racers[n];
         flames.visible = gear.boosting || gear.nitro > 0;
         const size = gear.nitro ? 1.2 : 1;
         if (flames.visible) flames.scale.set(size, size, size * (0.75 + Math.random() * 0.5));
         bubble.visible = gear.shield;
         if (gear.jam && Math.random() < dt * 30) smoke.puff(poses[n].x, poses[n].y + 1, poses[n].z, 2);
         // Blink while nothing can hit this car
-        body.visible = !gear.safe || calm || Math.floor(gear.safe * 12) % 3 > 0;
+        body.visible = !out && (!gear.safe || calm || Math.floor(gear.safe * 12) % 3 > 0);
       });
       moveShots(sim);
       powerups.move(dt);
@@ -189,6 +200,7 @@ export function createView(canvas) {
       const under = blend > 0.5 && sim.track?.list[sim.racers[0].at.index].deck === 2;
       lid.constant = under ? 4.6 : 1e4;
       follow(pose, dt);
+      moveHealth?.(poses, camera, !parade);
       renderer.render(scene, camera);
     },
 

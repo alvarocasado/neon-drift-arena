@@ -1,6 +1,7 @@
 // Everything that comes and goes while you drive: shots, power-ups, light trails, tyre marks and smoke.
 import * as THREE from '../vendor/three.module.js';
 import { HOT, AMBER, RED, calm, dot, flat, halo, light, picture } from './paint.js';
+import { FIGHT } from './fight.js';
 import { ITEMS, POWER } from './powerups.js';
 
 // Shots are long glowing boxes, a fixed number of them, moved to wherever shots are.
@@ -109,9 +110,10 @@ export function buildPowerups(stage, sim, smoke) {
 
   let time = 0;
   return {
-    wave(x, y, z) {
+    wave(x, y, z, color = ITEMS.emp.color, reach = POWER.emp.reach) {
       const next = waves.reduce((a, b) => (b.age > a.age ? b : a));
-      next.age = 0;
+      Object.assign(next, { age: 0, reach });
+      next.wave.material.color.set(color);
       next.wave.position.set(x, y + 0.8, z);
     },
     clear() { for (const w of waves) w.age = 9; },
@@ -152,12 +154,33 @@ export function buildPowerups(stage, sim, smoke) {
         const t = w.age / 0.55;
         w.wave.visible = t < 1;
         if (t >= 1) continue;
-        const size = 2 + t * POWER.emp.reach;
+        const size = 2 + t * w.reach;
         w.wave.scale.set(size, 1, size);
         w.wave.material.opacity = 0.7 * (1 - t);
       }
     },
   };
+}
+
+// A health bar over every other car in the arena. Yours is at the edge of the screen.
+export function buildHealth(stage, racers) {
+  const WIDE = 2.6, HIGH = 0.3, bar = (color, opacity) => {
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ color, opacity, transparent: true, depthWrite: false, fog: false }));
+    stage.add(sprite);
+    return sprite;
+  };
+  const bars = racers.map((_, i) => (i ? { back: bar('#05080f', 0.8), fill: bar('#ffffff', 1) } : null));
+  return (poses, camera, on) => bars.forEach((it, i) => {
+    if (!it) return;
+    const { x, y, z } = poses[i], { health, out } = racers[i], far = Math.hypot(camera.position.x - x, camera.position.y - y, camera.position.z - z), size = Math.max(1, far / 22);
+    for (const part of [it.back, it.fill]) { part.visible = on && !out && far < 80; part.position.set(x, y + 2 + size * 0.4, z); }
+    const wide = Math.max(0.02, (WIDE * health) / FIGHT.health) * size;
+    it.back.scale.set((WIDE + 0.16) * size, (HIGH + 0.16) * size, 1);
+    it.fill.scale.set(wide, HIGH * size, 1);
+    it.fill.center.x = (WIDE * size) / 2 / wide; // so it empties from the right
+    it.fill.renderOrder = 1;
+    it.fill.material.color.set(health > 35 ? '#eafcff' : HOT);
+  });
 }
 
 // Two lines of light behind every car, longer and brighter while it boosts.
@@ -177,6 +200,7 @@ export function buildTrails(scene) {
   scene.add(mesh);
   const past = Array.from({ length: CARS }, () => []), c = new THREE.Color();
   return {
+    forget(n) { past[n].length = 0; },
     clear() { for (const p of past) p.length = 0; color.fill(0); g.attributes.color.needsUpdate = true; },
     move(poses, racers, models, dt) {
       if (!dt) return;

@@ -25,6 +25,12 @@ export function solid(x, z) {
   return ax > ARENA.x || az > ARENA.z || ax + az > ARENA.x + ARENA.z - ARENA.corner || PILLARS.some((p) => Math.hypot(x - p.x, z - p.z) < p.r);
 }
 
+// The corners of the arena, in order around it
+export const outline = () => {
+  const { x, z, corner } = ARENA;
+  return [[x - corner, z], [x, z - corner], [x, corner - z], [x - corner, -z], [corner - x, -z], [-x, corner - z], [-x, z - corner], [corner - x, z]];
+};
+
 export function walls() {
   const { x, z, corner } = ARENA;
   const t = 1, h = 1.6;
