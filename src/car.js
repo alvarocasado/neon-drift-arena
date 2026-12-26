@@ -57,6 +57,7 @@ export function createCar(RAPIER, world, { x = 0, z = 0, heading = 0 } = {}) {
     sliding: 0,      // 0 to 1, how far the rear tyres have let go
     drift: 0,        // -1 drifting left, 1 drifting right, 0 gripping
     hard: 0,         // seconds of full steering at speed
+    wet: 1,          // share of the grip that is left, less on oil
     heading,
     vx: 0,
     vz: 0,
@@ -69,7 +70,7 @@ export function placeCar(car, { x, z, heading }) {
   body.setRotation({ x: 0, y: Math.sin(heading / 2), z: 0, w: Math.cos(heading / 2) }, true);
   body.setLinvel({ x: 0, y: 0, z: 0 }, true);
   body.setAngvel({ x: 0, y: 0, z: 0 }, true);
-  Object.assign(car, { steer: 0, pull: 0, side: 0, speed: 0, slip: 0, sliding: 0, drift: 0, hard: 0, vx: 0, vz: 0, heading });
+  Object.assign(car, { steer: 0, pull: 0, side: 0, speed: 0, slip: 0, sliding: 0, drift: 0, hard: 0, wet: 1, vx: 0, vz: 0, heading });
 }
 
 export function readHeading(body) {
@@ -146,12 +147,12 @@ export function stepCar(car, input, dt) {
   const fAcross = frontAcross * cos - along * sin;
   const reach = 1 / (1 / c.mass + (c.axle * c.axle) / (c.mass * 1.77)); // mass felt at an axle
   const hold = (side) => (Math.abs(side) * reach * 0.6) / dt; // never push past a standstill
-  let front = -tyre(Math.atan2(fAcross, Math.max(2, Math.abs(fAlong))), c.peakSlip) * loadF * c.grip;
+  let front = -tyre(Math.atan2(fAcross, Math.max(2, Math.abs(fAlong))), c.peakSlip) * loadF * c.grip * car.wet;
   front = clamp(front, -hold(fAcross), hold(fAcross));
 
   // Rear axle: grip fades as it slides, more so under braking.
   const rearAcross = across + spin * c.axle;
-  let rearGrip = c.grip * (1 - car.sliding * (1 - c.slideGrip));
+  let rearGrip = c.grip * car.wet * (1 - car.sliding * (1 - c.slideGrip));
   if (braking && car.drift) rearGrip *= c.brakeGrip;
   let rear = -tyre(rearSlip, c.peakSlip) * loadR * rearGrip;
   rear = clamp(rear, -hold(rearAcross), hold(rearAcross));

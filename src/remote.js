@@ -5,14 +5,18 @@ const $ = (id) => document.getElementById(id);
 const SILENCE = 1500; // ms without a word from the phone before it counts as gone
 
 export function createRemote({ onPress, onChange }) {
-  const remote = { on: false, steer: 0, brake: false, boost: false, fire: false, delay: null, show, open };
+  const remote = { on: false, steer: 0, brake: false, boost: false, fire: false, use: false, delay: null, show, open, hold };
   let peer = null, code = '', phone = null, heard = 0, newest = 0, screen = {}, trips = [];
 
   const say = (text) => { $('link').textContent = text; };
   const send = (message) => { if (phone?.open) phone.send(message); };
-  const calm = () => { remote.steer = 0; remote.brake = remote.boost = remote.fire = false; };
+  const calm = () => { remote.steer = 0; remote.brake = remote.boost = remote.fire = remote.use = false; };
 
   function show(next) { screen = next; calm(); send({ screen }); }
+
+  // Which power-up the car holds, for the label on the phone's button.
+  let held = '';
+  function hold(name) { if (name !== held) { held = name; send({ held }); } }
 
   async function open() {
     if (remote.on) say(remote.delay === null ? 'Phone connected.' : `Phone connected. Delay about ${remote.delay} ms.`);
@@ -80,6 +84,7 @@ export function createRemote({ onPress, onChange }) {
       remote.brake = m.b === 1;
       remote.boost = m.x === 1;
       remote.fire = m.f === 1;
+      remote.use = m.u === 1;
     }
     if (typeof m.press === 'string') onPress(m.press);
     if (typeof m.pong === 'number') {
@@ -100,7 +105,7 @@ export function createRemote({ onPress, onChange }) {
   setInterval(() => {
     if (!remote.on) return;
     if (performance.now() - heard > SILENCE) lose();
-    else send({ ping: performance.now() });
+    else send({ ping: performance.now(), held });
   }, 400);
   // A page left in the background stops its timers, so don't count that time as silence.
   document.addEventListener('visibilitychange', () => { heard = performance.now(); });
