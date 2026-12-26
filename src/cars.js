@@ -1,47 +1,120 @@
-// The five cars you can see. They all drive the same: this file is only about looks.
-// lampY, tailY: how high the lights are, in metres.
-// The files are made by tools/pack-car.mjs. Who made the models: cars/CREDITS.md.
+// The vehicles, drawn by the code itself: simple shapes of our own with glowing edges. They all
+// drive the same: this file is only about looks. Forward is +z, sizes are metres.
 import * as THREE from '../vendor/three.module.js';
-import { GLTFLoader } from '../vendor/GLTFLoader.js';
 
-export const CARS = [
-  { id: 'supercar', name: 'Supercar', lampY: 0.62, tailY: 0.68 },
-  { id: 'muscle', name: 'Muscle car', lampY: 0.62, tailY: 0.75 },
-  { id: 'rally', name: 'Rally car', lampY: 0.75, tailY: 0.72 },
-  { id: 'suv', name: 'SUV', lampY: 1.35, tailY: 1.15 },
-  { id: 'sedan', name: 'Sedan', lampY: 0.7, tailY: 0.78 },
-];
+// A shape is a row of slices from nose to tail. A slice is [z, points], where the points run up one
+// side from the sill to the middle of the top; the other side is its mirror image.
+// glow: which edges shine. ['along', p] follows point p from nose to tail, ['round', s] goes round
+// slice s. Both can end with the first and last slice or point to use. A shape marked pair stands
+// beside the middle, once on each side, and its points go all the way round.
+const VEHICLES = {
+  speedster: { // a needle between two blades
+    name: 'Speedster', color: '#28f0e0',
+    shapes: [
+      { slices: [
+        [1.95, [[0.1, 0.24], [0.16, 0.3], [0.08, 0.36], [0, 0.37]]],
+        [0.9, [[0.3, 0.18], [0.42, 0.36], [0.28, 0.54], [0, 0.58]]],
+        [-0.6, [[0.4, 0.18], [0.54, 0.42], [0.36, 0.68], [0, 0.72]]],
+        [-2.0, [[0.28, 0.34], [0.36, 0.5], [0.24, 0.64], [0, 0.66]]],
+      ], glow: [['along', 2, 0, 1]] },
+      { glass: true, slices: [
+        [1.15, [[0.14, 0.5], [0.08, 0.54], [0, 0.55]]],
+        [0.2, [[0.32, 0.6], [0.19, 0.88], [0, 0.93]]],
+        [-0.6, [[0.33, 0.66], [0.18, 0.92], [0, 0.98]]],
+        [-1.9, [[0.12, 0.62], [0.05, 0.67], [0, 0.68]]],
+      ], glow: [] },
+      { pair: true, slices: [
+        [2.3, [[0.8, 0.2], [0.82, 0.27], [0.7, 0.3], [0.68, 0.2]]],
+        [1.4, [[0.86, 0.3], [0.9, 0.6], [0.62, 0.74], [0.54, 0.3]]],
+        [0.1, [[0.82, 0.18], [0.94, 0.4], [0.64, 0.5], [0.58, 0.18]]],
+        [-1.35, [[0.86, 0.3], [0.92, 0.68], [0.6, 0.86], [0.52, 0.3]]],
+        [-2.25, [[0.84, 0.62], [0.9, 0.8], [0.72, 0.96], [0.68, 0.7]]],
+      ], glow: [['along', 2], ['along', 1], ['round', 4]] },
+    ],
+    plates: [ // floor and tail between the blades
+      [[0.7, 0.24, 1.75], [0, 0.24, 1.85], [0, 0.22, 1.35], [0.62, 0.22, 1.3]],
+      [[0.62, 0.3, 0.3], [0.3, 0.3, 0.4], [0.3, 0.34, -1.5], [0.6, 0.34, -1.4]],
+      [[0.72, 0.8, -1.85], [0, 0.8, -1.7], [0, 0.84, -2.05], [0.72, 0.84, -2.2]],
+    ],
+    wheels: { x: 0.86, z: [1.35, -1.35], r: 0.37, w: 0.3 },
+    front: { y: 0.24, z: 1.86, x: 0.66 }, back: { y: 0.82, z: -2.16, x: 0.66 },
+  },
+  bruiser: { // six wheels, a flat armoured hull and a low turret with a slit to look through
+    name: 'Bruiser', color: '#ff3d7f',
+    shapes: [
+      { slices: [
+        [2.25, [[0.62, 0.52], [0.72, 0.62], [0.66, 0.72], [0, 0.72]]],
+        [1.3, [[0.74, 0.34], [0.94, 0.72], [0.74, 1.06], [0, 1.06]]],
+        [-1.35, [[0.74, 0.34], [1.02, 0.76], [0.8, 1.12], [0, 1.12]]],
+        [-2.2, [[0.62, 0.5], [0.86, 0.8], [0.7, 1.0], [0, 1.0]]],
+      ], glow: [['along', 1], ['along', 2, 0, 1], ['round', 1, 1, 3], ['round', 2, 1, 3], ['round', 3, 0, 3], ['round', 0, 0, 3]] },
+      { slices: [
+        [0.8, [[0.34, 1.06], [0.4, 1.1], [0.36, 1.14], [0, 1.14]]],
+        [0.25, [[0.62, 1.08], [0.72, 1.26], [0.5, 1.5], [0, 1.5]]],
+        [-0.75, [[0.62, 1.1], [0.72, 1.28], [0.5, 1.52], [0, 1.52]]],
+        [-1.3, [[0.34, 1.1], [0.42, 1.2], [0.34, 1.34], [0, 1.34]]],
+      ], glow: [['along', 2, 1, 2], ['round', 1, 2, 3], ['round', 2, 2, 3]] },
+    ],
+    bars: [[[0.24, 1.25, 0.64], [-0.24, 1.25, 0.64]]],
+    pipes: [[[0.52, 1.0, -1.35], [0.58, 1.62, -1.62]]],
+    wheels: { x: 0.96, z: [1.42, 0.02, -1.38], r: 0.52, w: 0.42 },
+    front: { y: 0.63, z: 2.27, x: 0.5 }, back: { y: 0.82, z: -2.22, x: 0.62 },
+  },
+  buggy: { // a pod in a cage, on four big wheels
+    name: 'Buggy', color: '#ffb43d',
+    shapes: [
+      { slices: [
+        [1.95, [[0.22, 0.4], [0.3, 0.48], [0.22, 0.56], [0, 0.57]]],
+        [0.9, [[0.42, 0.32], [0.54, 0.54], [0.44, 0.76], [0, 0.78]]],
+        [-0.5, [[0.5, 0.32], [0.64, 0.58], [0.56, 0.84], [0, 0.84]]],
+        [-1.3, [[0.46, 0.38], [0.58, 0.64], [0.5, 0.96], [0, 0.98]]],
+        [-1.85, [[0.3, 0.52], [0.4, 0.68], [0.34, 0.86], [0, 0.88]]],
+      ], glow: [['along', 1], ['round', 0, 0, 3], ['round', 4, 0, 3]] },
+      { glass: true, slices: [
+        [0.8, [[0.4, 0.74], [0.3, 0.78], [0, 0.79]]],
+        [0.2, [[0.46, 0.8], [0.36, 1.06], [0, 1.08]]],
+        [-0.55, [[0.48, 0.84], [0.38, 1.1], [0, 1.12]]],
+        [-0.8, [[0.48, 0.86], [0.42, 0.9], [0, 0.9]]],
+      ], glow: [] },
+    ],
+    // the cage over the seats and the arms that hold the wheels
+    bars: [
+      [[0.5, 0.78, 0.85], [0.44, 1.38, 0.05]], [[0.44, 1.38, 0.05], [0.44, 1.4, -0.75]], [[0.44, 1.4, -0.75], [0.44, 0.92, -1.55]],
+      [[0.44, 1.38, 0.05], [-0.44, 1.38, 0.05]], [[0.44, 1.4, -0.75], [-0.44, 1.4, -0.75]],
+    ],
+    arms: [[[0.36, 0.5, 1.5], [0.86, 0.44, 1.35]], [[0.42, 0.44, 0.95], [0.86, 0.44, 1.35]], [[0.5, 0.52, -0.9], [0.86, 0.46, -1.35]], [[0.42, 0.62, -1.6], [0.86, 0.46, -1.35]]],
+    wheels: { x: 0.98, z: [1.35, -1.35], r: 0.46, w: 0.36 },
+    front: { y: 0.48, z: 1.97, x: 0.2 }, back: { y: 0.7, z: -1.87, x: 0.3 },
+  },
+  phantom: { // an arrowhead with two fins
+    name: 'Phantom', color: '#8a6bff',
+    shapes: [
+      { slices: [
+        [2.35, [[0.08, 0.26], [0.12, 0.3], [0.06, 0.34], [0, 0.35]]],
+        [0.9, [[0.5, 0.18], [0.66, 0.36], [0.44, 0.6], [0, 0.66]]],
+        [-0.5, [[0.72, 0.18], [0.96, 0.42], [0.56, 0.78], [0, 0.94]]],
+        [-1.55, [[0.8, 0.24], [1.08, 0.5], [0.6, 0.8], [0, 0.9]]],
+        [-2.05, [[0.6, 0.4], [0.94, 0.54], [0.5, 0.72], [0, 0.76]]],
+      ], glow: [['along', 1], ['along', 3, 0, 3], ['round', 4, 0, 3]] },
+      { glass: true, slices: [
+        [1.05, [[0.26, 0.6], [0.14, 0.64], [0, 0.65]]],
+        [0.1, [[0.42, 0.74], [0.2, 0.98], [0, 1.02]]],
+        [-0.9, [[0.36, 0.84], [0.16, 1.02], [0, 1.05]]],
+        [-1.5, [[0.2, 0.84], [0.1, 0.9], [0, 0.91]]],
+      ], glow: [] },
+    ],
+    fins: [[[0.72, 0.66, -0.95], [0.86, 0.6, -2.0], [0.98, 1.18, -2.25], [0.9, 1.16, -1.8]]],
+    wheels: { x: 0.84, z: [1.35, -1.35], r: 0.38, w: 0.3 },
+    front: { y: 0.3, z: 2.37, x: 0.08 }, back: { y: 0.58, z: -2.07, x: 0.6 },
+  },
+};
+export const CARS = Object.entries(VEHICLES).map(([id, { name, color }]) => ({ id, name, color }));
+
 // Yours first, then the others in turn for the computer drivers.
 export const lineup = (mine, count) => {
   const from = Math.max(0, CARS.findIndex((c) => c.id === mine));
-  return Array.from({ length: count }, (_, i) => CARS[(from + i) % CARS.length].id);
+  return Array.from({ length: count }, (_, i) => CARS[(from + i) % CARS.length]);
 };
-
-const LENGTH = 4.4; // the longest a car may look, to match the shape that bumps into things
-const shapes = {};
-
-// The pieces in a file are named after what they are: paint, tint, glow, glass, head, tail, plain,
-// and wheelFL, wheelFR, wheelRL, wheelRR. The bottom of the tyres is at height 0.
-async function loadShape(id, loader) {
-  const { scene } = await loader.loadAsync(`cars/${id}.glb`);
-  const box = new THREE.Box3().setFromObject(scene), pieces = [], at = {};
-  scene.traverse((o) => {
-    if (!o.isMesh) return;
-    const [, kind, which] = o.name.match(/^(wheel|[a-z]+)(FL|FR|RL|RR)?/);
-    if (which) at[which] = o.position.clone();
-    o.geometry.userData.shared = true;
-    for (const map of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']) if (o.material[map]) { o.material[map].anisotropy = 4; o.material[map].userData.shared = true; }
-    if (id === 'suv' && which) o.material.color.setScalar(0.55); // its tyres are pale with dust in the file
-    pieces.push({ kind, which, geometry: o.geometry, material: o.material, position: o.position, scale: o.scale });
-  });
-  // Put the middle of the wheels in the middle of the car, where the driving expects it.
-  const middle = (at.FL.z + at.RL.z) / 2, scale = Math.min(1, LENGTH / (box.max.z - box.min.z));
-  shapes[id] = { pieces, at, middle, scale, front: box.max.z, back: box.min.z };
-}
-export function loadCars() {
-  const loader = new GLTFLoader();
-  return Promise.all(CARS.map(({ id }) => loadShape(id, loader)));
-}
 
 // What shiny things reflect: a dark hall with neon tubes and a soft light above.
 export function reflections(renderer) {
@@ -64,123 +137,156 @@ export function reflections(renderer) {
   return texture;
 }
 
-// The rally car's stickers, painted on a picture of its side and laid over the body from the left
-// and the right. The number is ours; there are no real sponsors.
-let stickers;
-function drawStickers() {
-  const c = document.createElement('canvas'), g = c.getContext('2d');
-  c.width = 1024; c.height = 384;
-  // Bands that sweep up from the front wheel to the back of the roof. x runs from nose to tail.
-  const band = (color, low, high) => {
-    g.fillStyle = color;
-    g.beginPath();
-    g.moveTo(0, 268 - low); g.bezierCurveTo(330, 262 - low, 560, 236 - low, 1024, 60 - low * 1.5);
-    g.lineTo(1024, 60 - high * 1.5); g.bezierCurveTo(560, 236 - high, 330, 262 - high, 0, 268 - high);
-    g.fill();
+// Collects triangles and hands them back as one flat-shaded mesh shape.
+function pile() {
+  const points = [];
+  const tri = (...corners) => { for (const p of corners) points.push(...p); };
+  const quad = (a, b, c, d) => { tri(a, b, c); tri(a, c, d); };
+  // A straight bar of thickness r between two points
+  const bar = (a, b, r) => {
+    const from = new THREE.Vector3(...a), way = new THREE.Vector3(...b).sub(from), long = way.length();
+    if (long < 0.001) return;
+    const box = new THREE.BoxGeometry(r, r, long + r).toNonIndexed(), at = box.getAttribute('position'), v = new THREE.Vector3();
+    const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), way.normalize());
+    from.addScaledVector(way, long / 2);
+    for (let i = 0; i < at.count; i++) points.push(...v.fromBufferAttribute(at, i).applyQuaternion(turn).add(from));
+    box.dispose();
   };
-  band('#0d2350', -46, 0);
-  band('#c3122b', 6, 26);
-  band('#0d2350', 32, 38);
-  g.fillStyle = '#f4f6f8';
-  g.beginPath(); g.roundRect(452, 158, 104, 100, 10); g.fill();
-  g.fillStyle = '#10141c';
-  g.font = '900 92px "Avenir Next", "Helvetica Neue", Arial, sans-serif';
-  g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText('7', 504, 212);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  t.userData.shared = true;
-  return t;
-}
-// For pictures that hold the body paint too: where the picture is see-through, the car's own paint
-// shows, clean and varnished. The red lamps in the picture shine with "glow".
-function overPaint(material, paint, glow) {
-  material.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { paint: { value: new THREE.Color(paint) }, glow });
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 paint;\nuniform float glow;')
-      .replace('#include <map_fragment>', `#include <map_fragment>
-        float painted = 1.0 - diffuseColor.a;
-        vec3 lamp = diffuseColor.rgb * diffuseColor.a * smoothstep(0.1, 0.3, diffuseColor.r - 3.0 * max(diffuseColor.g, diffuseColor.b));
-        diffuseColor = vec4(mix(diffuseColor.rgb, paint, painted), 1.0);`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.42, painted);')
-      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 0.5, painted);')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += lamp * glow;')
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat *= painted;');
+  const done = () => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+    g.computeVertexNormals();
+    g.userData.shared = true;
+    return g;
   };
-  material.customProgramCacheKey = () => 'overPaint';
+  return { quad, tri, bar, done };
 }
-function livery(material, { position, scale }, front, back) {
-  material.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { stickers: { value: stickers ??= drawStickers() }, at: { value: position }, size: { value: scale }, ends: { value: new THREE.Vector2(front, back) } });
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBody;\nvarying vec3 vFace;\nuniform vec3 at;\nuniform vec3 size;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBody = position * size + at;\nvFace = normal;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBody;\nvarying vec3 vFace;\nuniform sampler2D stickers;\nuniform vec2 ends;')
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        vec3 face = abs(normalize(vFace));
-        float along = (ends.x - vBody.z) / (ends.x - ends.y);
-        // the picture is seen from the car's left; on the right, only the number is turned back
-        float u = vBody.x < 0.0 && abs(along - 0.492) < 0.051 ? 0.984 - along : along;
-        vec4 side = texture2D(stickers, vec2(u, vBody.y / 1.5));
-        float x = abs(vBody.x), soft = fwidth(x);
-        float bonnet = smoothstep(0.1 - soft, 0.1, x) * (1.0 - smoothstep(0.24, 0.24 + soft, x));
-        diffuseColor.rgb = mix(diffuseColor.rgb, side.rgb, side.a * step(0.55, face.x));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.53, 0.006, 0.024), bonnet * step(0.6, face.y) * step(along, 0.72));`);
-  };
-  material.customProgramCacheKey = () => 'livery';
-}
+const flip = ([x, y, z]) => [-x, y, z];
 
-// paint: the colour of the body.
-export function buildBody(id, { paint, reflect }) {
-  const { pieces, at, middle, scale, front, back } = shapes[id], { lampY, tailY } = CARS.find((c) => c.id === id);
-  const shell = new THREE.Group(), body = new THREE.Group(), made = new Map(), stops = [], glow = { value: 1 };
-  body.scale.setScalar(scale);
-  body.position.z = -middle * scale;
-  shell.add(body);
+// The soft light around the glowing edges: for each edge a flat strip that always faces the camera.
+function hazeOf(lines) {
+  const g = new THREE.BufferGeometry(), from = [], to = [], corner = [], index = [];
+  lines.forEach(([a, b], n) => {
+    for (const c of [[0, -1], [1, -1], [1, 1], [0, 1]]) { from.push(...a); to.push(...b); corner.push(...c); }
+    index.push(...[0, 1, 2, 0, 2, 3].map((i) => n * 4 + i));
+  });
+  g.setAttribute('position', new THREE.Float32BufferAttribute(from, 3));
+  g.setAttribute('to', new THREE.Float32BufferAttribute(to, 3));
+  g.setAttribute('corner', new THREE.Float32BufferAttribute(corner, 2));
+  g.setIndex(index);
+  g.userData.shared = true;
+  return g;
+}
+const hazeOn = (color) => new THREE.ShaderMaterial({
+  uniforms: { color: { value: color }, wide: { value: 0.24 } },
+  vertexShader: `
+    attribute vec3 to; attribute vec2 corner; uniform float wide;
+    varying vec2 at; varying float size, far;
+    void main() {
+      vec3 a = (modelViewMatrix * vec4(position, 1.)).xyz, b = (modelViewMatrix * vec4(to, 1.)).xyz;
+      size = distance(a, b);
+      vec3 way = (b - a) / size, side = normalize(cross(way, a + b));
+      at = vec2(mix(-wide, size + wide, corner.x), corner.y * wide);
+      vec3 p = a + way * at.x + side * at.y;
+      far = length(p);
+      gl_Position = projectionMatrix * vec4(p * (1. - .12 / far), 1.); // a little forward, so the body doesn't cut it
+    }`,
+  fragmentShader: `
+    uniform vec3 color; uniform float wide;
+    varying vec2 at; varying float size, far;
+    void main() {
+      float near = max(0., 1. - length(vec2(max(max(-at.x, at.x - size), 0.), at.y)) / wide);
+      gl_FragColor = vec4(color * near * near * .6 * smoothstep(190., 70., far), 1.);
+      #include <colorspace_fragment>
+    }`,
+  // Keep the brighter of the two, so crossing strips don't add up to bright knots
+  transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending,
+  blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+});
 
-  // Car paint: colour with a little metal in it, under a layer of clear varnish.
-  const varnish = () => new THREE.MeshPhysicalMaterial({ color: paint, metalness: 0.5, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.04 });
-  const look = ({ kind, material: from, position, scale: size }) => {
-    const key = kind === 'paint' ? kind : from.uuid;
-    if (made.has(key)) return made.get(key);
-    let m;
-    if (kind === 'paint') {
-      m = varnish();
-      m.aoMap = from.aoMap;
-      if (id === 'rally') livery(m, { position, scale: size }, front, back);
-    } else if (kind === 'tint' || kind === 'glow') {
-      m = varnish();
-      const { map, normalMap, roughnessMap, metalnessMap, aoMap } = from;
-      Object.assign(m, { color: new THREE.Color('#ffffff'), map, normalMap, roughnessMap, metalnessMap, aoMap, roughness: from.roughness, metalness: from.metalness });
-      overPaint(m, paint, glow);
-    } else {
-      m = from.clone();
-      if (kind === 'glass') Object.assign(m, { color: new THREE.Color('#0a1016'), roughness: 0.03, metalness: 0.2, opacity: 0.55, transparent: true, depthWrite: false });
-      if (kind === 'head') Object.assign(m, { emissive: new THREE.Color('#dcebff'), emissiveMap: m.map, emissiveIntensity: 0.9 });
-      if (kind === 'tail') { Object.assign(m, { emissive: new THREE.Color('#ff1430'), emissiveMap: m.map }); stops.push(m); }
+// Builds the shapes of one vehicle. Done once, then shared by everyone who drives it.
+const built = {};
+function shapesOf(id) {
+  if (built[id]) return built[id];
+  const car = VEHICLES[id], body = pile(), glass = pile(), lines = [], front = pile(), back = pile();
+  const both = (a, b) => { lines.push([a, b], [flip(a), flip(b)]); };
+  // A flat piece that is seen from both sides, with its mirror image on the other side of the car
+  const plate = (a, b, c, d) => { for (const [p, q, r, s] of [[a, b, c, d], [a, b, c, d].map(flip)]) { body.quad(p, q, r, s); body.quad(s, r, q, p); } };
+
+  for (const { slices, glow, pair, glass: clear } of car.shapes) {
+    const { quad, tri } = clear ? glass : body, count = slices[0][1].length, last = slices.length - 1, sides = pair ? count : count - 1;
+    const at = (s, p) => [...slices[s][1][p % count], slices[s][0]];
+    for (let s = 0; s < last; s++) {
+      for (let p = 0; p < sides; p++) {
+        const [a, b, c, d] = [at(s, p), at(s, p + 1), at(s + 1, p + 1), at(s + 1, p)];
+        quad(d, c, b, a);
+        quad(...[a, b, c, d].map(flip));
+      }
+      const [a, b] = [at(s, 0), at(s + 1, 0)];
+      if (!pair) quad(a, flip(a), flip(b), b); // underneath
     }
-    m.envMap = reflect;
-    m.envMapIntensity = kind === 'wheel' ? 2.4 : 1.1; // wheels sit in the dark and would hardly show
-    made.set(key, m);
-    return m;
-  };
-  const wheels = Object.entries(at).map(([which, p]) => {
+    for (const s of [0, last]) { // close the nose and the tail
+      const middle = pair ? at(s, 0) : [0, slices[s][1][0][1], slices[s][0]];
+      for (let p = 0; p < sides; p++) {
+        const side = [middle, at(s, p), at(s, p + 1)], other = side.map(flip);
+        tri(...(s ? side.reverse() : side));
+        tri(...(s ? other : other.reverse()));
+      }
+    }
+    for (const [way, n, from = 0, to] of glow) {
+      if (way === 'along') for (let s = from; s < (to ?? last); s++) both(at(s, n), at(s + 1, n));
+      else for (let p = from; p < (to ?? sides); p++) both(at(n, p), at(n, p + 1));
+    }
+  }
+  for (const corners of car.plates ?? []) plate(...corners);
+  for (const [a, b, c, d] of car.fins ?? []) { plate(a, b, c, d); both(b, c); both(c, d); both(d, a); }
+  for (const [a, b] of car.bars ?? []) both(a, b);
+  for (const [a, b] of car.arms ?? []) { body.bar(a, b, 0.07); body.bar(flip(a), flip(b), 0.07); }
+  for (const [a, b] of car.pipes ?? []) { body.bar(a, b, 0.15); body.bar(flip(a), flip(b), 0.15); }
+
+  for (const [where, lamp] of [[front, car.front], [back, car.back]]) where.bar([-lamp.x, lamp.y, lamp.z], [lamp.x, lamp.y, lamp.z], 0.07);
+
+  const core = pile();
+  for (const [a, b] of lines) core.bar(a, b, 0.035);
+
+  // A wheel faces +x: a many-sided drum with a glowing ring and three glowing spokes
+  const { r, w } = car.wheels, tyre = new THREE.CylinderGeometry(r, r, w, 18).rotateZ(Math.PI / 2).toNonIndexed(), rim = pile();
+  tyre.computeVertexNormals();
+  const on = (angle, far, x) => [x, Math.cos(angle) * far, Math.sin(angle) * far];
+  for (const x of [w / 2 + 0.01, -w / 2 - 0.01]) {
+    for (let i = 0; i < 18; i++) rim.bar(on(i * Math.PI / 9, r * 0.74, x), on((i + 1) * Math.PI / 9, r * 0.74, x), 0.03);
+    for (let i = 0; i < 3; i++) rim.bar(on(i * Math.PI * 2 / 3, r * 0.2, x), on(i * Math.PI * 2 / 3, r * 0.7, x), 0.045);
+  }
+  tyre.userData.shared = true;
+  return built[id] = { body: body.done(), glass: glass.done(), core: core.done(), haze: hazeOf(lines), front: front.done(), back: back.done(), tyre, rim: rim.done() };
+}
+
+export function buildBody(id, { reflect }) {
+  const car = VEHICLES[id], shape = shapesOf(id), neon = new THREE.Color(car.color), shell = new THREE.Group();
+  const solid = (color, roughness, metalness, shine) => new THREE.MeshStandardMaterial({ color, roughness, metalness, envMap: reflect, envMapIntensity: shine });
+  const bright = (color) => new THREE.MeshBasicMaterial({ color, toneMapped: false });
+  const edges = bright(neon.clone().lerp(new THREE.Color('#ffffff'), 0.14)), stop = bright('#d8102f'), dark = solid('#0b0e14', 0.55, 0.3, 0.8);
+  const add = (to, geometry, material) => to.add(new THREE.Mesh(geometry, material));
+  add(shell, shape.body, solid(new THREE.Color('#1b2230').lerp(neon, 0.1), 0.34, 0.65, 1.3));
+  add(shell, shape.glass, solid('#05070b', 0.06, 0.9, 1.5));
+  add(shell, shape.core, edges);
+  add(shell, shape.haze, hazeOn(neon));
+  add(shell, shape.front, bright('#f2f8ff'));
+  add(shell, shape.back, stop);
+
+  const { x, z, r } = car.wheels;
+  const wheels = z.flatMap((along) => [[x, along], [-x, along]]).map(([side, along]) => {
     const w = new THREE.Group(), roll = new THREE.Group();
     w.add(roll);
-    w.scale.setScalar(scale);
-    w.position.set(p.x * scale, p.y * scale, (p.z - middle) * scale);
-    return { w, roll, which, front: which[0] === 'F' };
+    w.position.set(side, r, along);
+    add(roll, shape.tyre, dark);
+    add(roll, shape.rim, edges);
+    return { w, roll, front: along === z[0] };
   });
-  for (const piece of pieces) {
-    const mesh = new THREE.Mesh(piece.geometry, look(piece)), { which } = piece;
-    mesh.scale.copy(piece.scale);
-    if (which) wheels.find((w) => w.which === which).roll.add(mesh);
-    else { mesh.position.copy(piece.position); body.add(mesh); }
-  }
   return {
-    shell, wheels, radius: at.RL.y * scale,
-    brake: (on) => { for (const m of stops) m.emissiveIntensity = on ? 2.2 : 0.7; glow.value = on ? 5 : 1.6; },
-    lamps: { front: (front - middle) * scale, back: (back - middle) * scale, y: lampY * scale },
-    tail: tailY * scale,
+    shell, wheels, radius: r,
+    brake: (on) => stop.color.set(on ? '#ff8a9c' : '#d8102f'),
+    lamps: { front: car.front.z, back: car.back.z, y: car.front.y, x: car.front.x },
+    tail: { y: car.back.y, x: car.back.x },
   };
 }

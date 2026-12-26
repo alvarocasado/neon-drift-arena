@@ -5,14 +5,14 @@ import { createInput, blockZoom, onPress } from './input.js';
 import { createHud } from './hud.js';
 import { createRemote } from './remote.js';
 import { keepAwake } from './awake.js';
-import { CARS, loadCars } from './cars.js';
+import { CARS } from './cars.js';
 import { createSound } from './sound.js';
 
 const $ = (id) => document.getElementById(id);
 const go = $('go');
 
 async function boot() {
-  await Promise.all([RAPIER.init(), loadCars()]);
+  await RAPIER.init();
   const sims = {}; // each place is built the first time you go there
   const view = createView($('view'));
   const hud = createHud(), sound = createSound();
