@@ -1,7 +1,8 @@
 // Boost and the gun. Both work on top of the car, so how it drives stays the same.
-import { ARENA, PILLARS } from './arena.js';
+import { solid } from './arena.js';
 import { TRACK, ROAD } from './track.js';
 import { CAR } from './car.js';
+import { clamp } from './math.js';
 
 export const BOOST = {
   push: 6.5,     // extra pull, m/s²
@@ -22,8 +23,6 @@ export const GUN = {
   mercy: 9,      // seconds after a hit when the computer drivers leave that car alone
 };
 
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-
 export const armed = () => ({ boost: 0.5, boosting: false, reload: 0, safe: 0, mercy: 0, spent: false, item: null, held: 0, pressed: false, nitro: 0, shield: false, jam: 0, slide: 0 });
 
 export function createWeapons({ place, racers, things }, hear) {
@@ -34,8 +33,7 @@ export function createWeapons({ place, racers, things }, hear) {
       s.at = TRACK.locate(s.x, s.z, s.at.index);
       return Math.abs(s.at.side) > ROAD - 0.2;
     }
-    const { x, z, corner } = ARENA, ax = Math.abs(s.x), az = Math.abs(s.z);
-    return ax > x || az > z || ax + az > x + z - corner || PILLARS.some((p) => Math.hypot(s.x - p.x, s.z - p.z) < p.r);
+    return solid(s.x, s.z);
   };
 
   // How close the shot's path in this step came to a point, and how far to its right that point was.
@@ -108,7 +106,7 @@ export function createWeapons({ place, racers, things }, hear) {
         gear.reload = GUN.reload;
         const p = car.body.translation(), fx = Math.sin(car.heading), fz = Math.cos(car.heading);
         const v = GUN.speed + Math.max(0, car.speed);
-        shots.push({ x: p.x + fx * 2.6, z: p.z + fz * 2.6, vx: fx * v, vz: fz * v, ux: fx, uz: fz, life: GUN.life, by: r, color: r.color, at: r.at && { ...r.at } });
+        shots.push({ x: p.x + fx * 2.6, z: p.z + fz * 2.6, vx: fx * v, vz: fz * v, ux: fx, uz: fz, life: GUN.life, by: r, at: r.at && { ...r.at } });
         hear('shot', { racer: r });
       }
     },

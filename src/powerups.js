@@ -1,7 +1,8 @@
 // Pick-ups on the ground, and what each one does. A car holds one at a time.
-import { ARENA, PILLARS } from './arena.js';
+import { solid } from './arena.js';
 import { TRACK, ROAD } from './track.js';
 import { CAR } from './car.js';
+import { clamp, turnTo } from './math.js';
 
 export const ITEMS = {
   nitro: { name: 'Nitro', color: '#ffb43d' },
@@ -27,16 +28,13 @@ const spots = (place) => (place === 'track'
   ? ROWS.flatMap((at) => [-5.2, 0, 5.2].map((side) => TRACK.spot(Math.round(at * TRACK.count), side)))
   : [[14, 14], [-14, 14], [14, -14], [-14, -14], [46, 28], [-46, 28], [46, -28], [-46, -28], [0, 48], [0, -48], [78, 0], [-78, 0]].map(([x, z]) => ({ x, z })));
 
-const wrapTurn = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-
 export function createPowerups({ place, racers, things, weapons, random }, hear) {
-  const pickups = spots(place).map((p) => ({ ...p, kind: KINDS[0], gone: 0 }));
+  const pickups = spots(place).map((p) => ({ ...p, kind: null, gone: 0 }));
   const missiles = [], slicks = [];
   // Deal the kinds out like cards, so all five keep turning up.
   let deck = [];
   const deal = () => {
-    if (!deck.length) deck = [...KINDS].map((k) => [random(), k]).sort((a, b) => a[0] - b[0]).map(([, k]) => k);
+    if (!deck.length) deck = KINDS.map((k) => [random(), k]).sort((a, b) => a[0] - b[0]).map(([, k]) => k);
     return deck.pop();
   };
 
@@ -87,11 +85,6 @@ export function createPowerups({ place, racers, things, weapons, random }, hear)
     },
   };
 
-  const hitsWall = (m) => {
-    const { x, z, corner } = ARENA, ax = Math.abs(m.x), az = Math.abs(m.z);
-    return ax > x || az > z || ax + az > x + z - corner || PILLARS.some((p) => Math.hypot(m.x - p.x, m.z - p.z) < p.r);
-  };
-
   function fly(m, dt) {
     const { speed, turn, reach, slow, shove } = POWER.missile;
     m.life -= dt;
@@ -104,13 +97,13 @@ export function createPowerups({ place, racers, things, weapons, random }, hear)
         goal = TRACK.spot(i, TRACK.line[i % TRACK.count] * 0.8);
       }
     }
-    if (goal) m.heading += clamp(wrapTurn(Math.atan2(goal.x - m.x, goal.z - m.z) - m.heading), -turn * dt, turn * dt);
+    if (goal) m.heading += clamp(turnTo(m.heading, Math.atan2(goal.x - m.x, goal.z - m.z)), -turn * dt, turn * dt);
     m.x += Math.sin(m.heading) * speed * dt;
     m.z += Math.cos(m.heading) * speed * dt;
     if (place === 'track') { // slide along the walls instead of ending there
       const over = Math.abs(m.at.side) - (ROAD - 0.8), t = TRACK.list[m.at.index];
       if (over > 0) { m.x += t.tz * Math.sign(m.at.side) * over; m.z -= t.tx * Math.sign(m.at.side) * over; }
-    } else if (hitsWall(m)) { hear('burst', m); return true; }
+    } else if (solid(m.x, m.z)) { hear('burst', m); return true; }
 
     for (const r of racers) {
       const q = at(r), dx = q.x - m.x, dz = q.z - m.z;

@@ -4,6 +4,7 @@ import { buildArena, START } from './arena.js';
 import { buildTrack, grid, TRACK } from './track.js';
 import { createWeapons, armed } from './weapons.js';
 import { createPowerups } from './powerups.js';
+import { clamp } from './math.js';
 import { createDriver, DRIVERS, LEVEL, clampLevel, levelOf, levelFrom, remember, usable } from './driver.js';
 
 export const STEP = 1 / 120;
@@ -17,14 +18,15 @@ export function createSim(RAPIER, place = 'arena', random = Math.random) {
   world.timestep = STEP;
   const racing = place === 'track';
   const ground = racing ? buildTrack(RAPIER, world) : buildArena(RAPIER, world);
+  // Your own driver only takes over after the finish, to roll the car to a stop.
+  const seats = racing ? [{ name: 'You', share: 1, lane: 0, corner: 0.8 }, ...DRIVERS] : [{ name: 'You' }];
   // You start at the back, so there is always someone to catch.
   const starts = racing ? [grid(DRIVERS.length), ...DRIVERS.map((_, i) => grid(i))] : [START];
-  const racers = starts.map((start, i) => ({
-    name: i ? DRIVERS[i - 1].name : 'You',
-    color: i ? DRIVERS[i - 1].color : '#28f0e0',
-    car: createCar(RAPIER, world, start),
-    start,
-    driver: racing ? createDriver({ corner: LEVEL.start * (i ? DRIVERS[i - 1].share : 0.8), lane: i ? DRIVERS[i - 1].lane : 0, share: i ? DRIVERS[i - 1].share : 1 }) : null,
+  const racers = seats.map(({ name, share, lane, corner = share }, i) => ({
+    name,
+    car: createCar(RAPIER, world, starts[i]),
+    start: starts[i],
+    driver: racing ? createDriver({ corner: LEVEL.start * corner, lane, share }) : null,
     at: null, total: 0, lapStart: 0, bestLap: 0, finish: 0, laps: -1, gear: armed(),
   }));
   const you = racers[0], car = you.car;
@@ -39,7 +41,7 @@ export function createSim(RAPIER, place = 'arena', random = Math.random) {
   const sim = {
     news, shots: weapons.shots, pickups: power.pickups, missiles: power.missiles, slicks: power.slicks,
     place, world, car, racers, things: ground.things,
-    driftTime: 0, lastDrift: 0, bestDrift: 0,
+    driftTime: 0, bestDrift: 0,
     bump: 0,         // size of the knock in the latest step, as a change of speed in m/s
     clock: 0,        // race time in seconds, negative during the countdown
     level: LEVEL.start, // how good the computer drivers are
@@ -55,7 +57,7 @@ export function createSim(RAPIER, place = 'arena', random = Math.random) {
         if (waiting) use = { steer: 0, throttle: 0, brake: 0 };
         else if (i || r.finish) use = r.driver.drive(r, racers.filter((o) => o !== r), STEP, r.finish ? 0.6 : pace(r));
         const { jam } = r.gear;
-        if (jam) use = { ...use, steer: Math.max(-1, Math.min(1, use.steer * 0.6 + Math.sin(jam * 11) * 0.45)) }; // scrambled
+        if (jam) use = { ...use, steer: clamp(use.steer * 0.6 + Math.sin(jam * 11) * 0.45, -1, 1) }; // scrambled
         stepCar(r.car, use, STEP);
         if (waiting) return;
         weapons.use(r, use, STEP);
@@ -75,14 +77,7 @@ export function createSim(RAPIER, place = 'arena', random = Math.random) {
       const flying = power.missiles.length;
       power.move(STEP);
 
-      const slideNow = Math.abs(car.slip) > 0.17 && Math.hypot(car.vx, car.vz) > 7;
-      if (slideNow) sim.driftTime += STEP;
-      else if (sim.driftTime > 0) {
-        sim.lastDrift = sim.driftTime;
-        sim.bestDrift = Math.max(sim.bestDrift, sim.driftTime);
-        sim.driftTime = 0;
-      }
-      if (sim.bump > 3) sim.driftTime = 0; // a crash is not a drift
+      countDrift();
       // Resting things fall asleep to save work. Wake them after a knock, or a stack could hang in the air.
       if (knock > 0.2 || weapons.shots.length < firing || power.missiles.length < flying) for (const { body: thing } of sim.things) thing.wakeUp();
       if (racing) follow();
@@ -123,15 +118,25 @@ export function createSim(RAPIER, place = 'arena', random = Math.random) {
       const p = r.car.body.translation();
       return { x: p.x, z: p.z, heading: readHeading(r.car.body) };
     },
-    lap: (r = you) => Math.max(1, Math.min(LAPS, Math.floor(r.total / TRACK.length) + 1)),
+    lap: (r = you) => clamp(Math.floor(r.total / TRACK.length) + 1, 1, LAPS),
     // First to last. Those who have finished keep their place.
     order: () => [...racers].sort((a, b) => (a.finish || Infinity) - (b.finish || Infinity) || b.total - a.total),
   };
 
+  function countDrift() {
+    const sideways = Math.abs(car.slip) > 0.17 && Math.hypot(car.vx, car.vz) > 7;
+    if (sideways) sim.driftTime += STEP;
+    else if (sim.driftTime > 0) {
+      sim.bestDrift = Math.max(sim.bestDrift, sim.driftTime);
+      sim.driftTime = 0;
+    }
+    if (sim.bump > 3) sim.driftTime = 0; // a crash is not a drift
+  }
+
   // Drivers well ahead of you ease off a touch, and those behind push, so the race stays close.
   const pace = (r) => {
     const gap = you.total - r.total;
-    return 1 + Math.max(-0.1, Math.min(0.04, (gap < 0 ? Math.min(0, gap + 25) : gap) / 600));
+    return 1 + clamp((gap < 0 ? Math.min(0, gap + 25) : gap) / 600, -0.1, 0.04);
   };
 
   // Your last races set how good the drivers are, and that stays the same during a race.
@@ -139,7 +144,7 @@ export function createSim(RAPIER, place = 'arena', random = Math.random) {
   function adapt(lap, opening) {
     const yours = levelOf(opening ? lap - STANDING_START : lap);
     drove.push(yours);
-    if (!sim.races.length) sim.setLevel(sim.level * Math.max(0.85, Math.min(1.2, 1 + 0.6 * (yours / sim.level - 1))));
+    if (!sim.races.length) sim.setLevel(sim.level * clamp(1 + 0.6 * (yours / sim.level - 1), 0.85, 1.2));
     if (!you.finish) return;
     // Win, and they always come back quicker. Lose by a whisker, and they hold their level.
     const winner = sim.order()[0];

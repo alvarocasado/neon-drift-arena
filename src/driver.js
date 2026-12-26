@@ -2,8 +2,8 @@
 import { TRACK, ROAD } from './track.js';
 import { GUN } from './weapons.js';
 import { CAR, steerLock } from './car.js';
+import { clamp } from './math.js';
 
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const BRAKING = 6.5; // how hard they plan to brake, m/s²
 
 // The level is how much grip the drivers dare to use in corners, m/s². It follows how well you did in your last races.
@@ -45,9 +45,9 @@ export function remember(races, drove, floor = 0) {
 
 // share: how good each one is next to the level. lane: metres they like to sit off the racing line.
 export const DRIVERS = [
-  { name: 'Vega', color: '#ff3d7f', share: 1.09, lane: 0 },
-  { name: 'Bolt', color: '#ffb43d', share: 1, lane: -1.4 },
-  { name: 'Nova', color: '#8f7bff', share: 0.92, lane: 1.4 },
+  { name: 'Vega', share: 1.09, lane: 0 },
+  { name: 'Bolt', share: 1, lane: -1.4 },
+  { name: 'Nova', share: 0.92, lane: 1.4 },
 ];
 
 // The fastest speed at each point that still lets the car slow down for what comes next.
@@ -60,6 +60,19 @@ function speeds(corner) {
   }
   return v;
 }
+
+// When each power-up is worth using
+const worthIt = {
+  shield: ({ gear }) => !gear.shield,
+  nitro: ({ straight }) => straight,
+  oil: ({ seen }) => seen.some(({ front, far }) => front < -5 && far < 22),
+  emp: ({ seen }) => seen.some(({ o, far }) => far < 16 && !o.gear.mercy),
+  // A missile goes to the next car up the road, so look at that one.
+  missile({ seen }) {
+    const next = seen.filter(({ gap }) => gap > 0).sort((a, b) => a.gap - b.gap)[0];
+    return Boolean(next) && next.gap > 10 && next.gap < 90 && !next.o.gear.mercy;
+  },
+};
 
 export function createDriver({ corner, lane, share = 1 }) {
   let plan = speeds(corner);
@@ -111,17 +124,16 @@ export function createDriver({ corner, lane, share = 1 }) {
       const wheel = Math.abs(off) > 1.4 ? Math.sign(off) : Math.atan((2 * CAR.axle * 2 * Math.sin(off)) / Math.max(4, Math.hypot(dx, dz)));
       const steer = clamp(wheel / steerLock(speed), -0.88, 0.88); // short of the full lock that starts a drift
 
+      // Where the other cars are, seen from this one: metres ahead, metres to the side, and metres of track between them.
+      const seen = others.filter((o) => !o.finish).map((o) => {
+        const q = o.car.body.translation(), ex = q.x - p.x, ez = q.z - p.z;
+        return { o, front: ex * fx + ez * fz, aside: Math.abs(ex * -fz + ez * fx), far: Math.hypot(ex, ez), gap: o.total - racer.total };
+      });
+
       // Shoot at whoever is straight ahead, but not too often, and never at a car that was hit lately.
       me.wait = Math.max(0, me.wait - dt);
-      let fire = false;
-      if (!me.wait) for (const o of others) {
-        const q = o.car.body.translation(), ex = q.x - p.x, ez = q.z - p.z;
-        const front = ex * fx + ez * fz, aside = Math.abs(ex * -fz + ez * fx);
-        if (front < 7 || front > 34 || aside > GUN.reach * 0.7 || o.gear.mercy || o.finish) continue;
-        fire = true;
-        me.wait = 3.4 / share + (at.index % 7) * 0.25;
-        break;
-      }
+      const fire = !me.wait && seen.some(({ o, front, aside }) => front >= 7 && front <= 34 && aside <= GUN.reach * 0.7 && !o.gear.mercy);
+      if (fire) me.wait = 3.4 / share + (at.index % 7) * 0.25;
 
       // Boost where the road stays fast for a while.
       const { gear } = racer;
@@ -129,20 +141,8 @@ export function createDriver({ corner, lane, share = 1 }) {
       for (let k = 0; k * gap < speed * 1.6 + 12; k++) clear = Math.min(clear, plan[(at.index + k) % count]);
       me.boost = clear * pace > speed + 5 && limit === Infinity && gear.boost > (me.boost ? 0 : 0.6);
 
-      const use = gear.item && gear.held > 0.8 && !gear.jam && good(gear.item);
-      function good(item) {
-        const near = others.map((o) => {
-          const q = o.car.body.translation(), ex = q.x - p.x, ez = q.z - p.z;
-          return { o, front: ex * fx + ez * fz, d: Math.hypot(ex, ez), gap: o.total - racer.total };
-        }).filter(({ o }) => !o.finish);
-        if (item === 'shield') return !gear.shield;
-        if (item === 'nitro') return clear * pace > speed + 6 && limit === Infinity;
-        if (item === 'oil') return near.some(({ front, d }) => front < -5 && d < 22);
-        if (item === 'emp') return near.some(({ o, d }) => d < 16 && !o.gear.mercy);
-        // A missile goes to the next car ahead, so look at that one.
-        const next = near.filter(({ gap }) => gap > 0).sort((a, b) => a.gap - b.gap)[0];
-        return Boolean(next && next.gap > 10 && next.gap < 90 && !next.o.gear.mercy);
-      }
+      const straight = clear * pace > speed + 6 && limit === Infinity;
+      const use = Boolean(gear.item) && gear.held > 0.8 && !gear.jam && worthIt[gear.item]({ gear, seen, straight });
 
       const top = Math.min(plan[(at.index + 1) % count] * pace, limit, Math.abs(off) > 1.4 ? 8 : Infinity);
       const over = speed - top;

@@ -1,120 +1,7 @@
-// The vehicles, drawn by the code itself: simple shapes of our own with glowing edges. They all
-// drive the same: this file is only about looks. Forward is +z, sizes are metres.
+// Builds the vehicles from the points in vehicles.js, with their lights, flames and shield.
 import * as THREE from '../vendor/three.module.js';
-
-// A shape is a row of slices from nose to tail. A slice is [z, points], where the points run up one
-// side from the sill to the middle of the top; the other side is its mirror image.
-// glow: which edges shine. ['along', p] follows point p from nose to tail, ['round', s] goes round
-// slice s. Both can end with the first and last slice or point to use. A shape marked pair stands
-// beside the middle, once on each side, and its points go all the way round.
-const VEHICLES = {
-  speedster: { // a needle between two blades
-    name: 'Speedster', color: '#28f0e0',
-    shapes: [
-      { slices: [
-        [1.95, [[0.1, 0.24], [0.16, 0.3], [0.08, 0.36], [0, 0.37]]],
-        [0.9, [[0.3, 0.18], [0.42, 0.36], [0.28, 0.54], [0, 0.58]]],
-        [-0.6, [[0.4, 0.18], [0.54, 0.42], [0.36, 0.68], [0, 0.72]]],
-        [-2.0, [[0.28, 0.34], [0.36, 0.5], [0.24, 0.64], [0, 0.66]]],
-      ], glow: [['along', 2, 0, 1]] },
-      { glass: true, slices: [
-        [1.15, [[0.14, 0.5], [0.08, 0.54], [0, 0.55]]],
-        [0.2, [[0.32, 0.6], [0.19, 0.88], [0, 0.93]]],
-        [-0.6, [[0.33, 0.66], [0.18, 0.92], [0, 0.98]]],
-        [-1.9, [[0.12, 0.62], [0.05, 0.67], [0, 0.68]]],
-      ], glow: [] },
-      { pair: true, slices: [
-        [2.3, [[0.8, 0.2], [0.82, 0.27], [0.7, 0.3], [0.68, 0.2]]],
-        [1.4, [[0.86, 0.3], [0.9, 0.6], [0.62, 0.74], [0.54, 0.3]]],
-        [0.1, [[0.82, 0.18], [0.94, 0.4], [0.64, 0.5], [0.58, 0.18]]],
-        [-1.35, [[0.86, 0.3], [0.92, 0.68], [0.6, 0.86], [0.52, 0.3]]],
-        [-2.25, [[0.84, 0.62], [0.9, 0.8], [0.72, 0.96], [0.68, 0.7]]],
-      ], glow: [['along', 2], ['along', 1], ['round', 4]] },
-    ],
-    plates: [ // floor and tail between the blades
-      [[0.7, 0.24, 1.75], [0, 0.24, 1.85], [0, 0.22, 1.35], [0.62, 0.22, 1.3]],
-      [[0.62, 0.3, 0.3], [0.3, 0.3, 0.4], [0.3, 0.34, -1.5], [0.6, 0.34, -1.4]],
-      [[0.72, 0.8, -1.85], [0, 0.8, -1.7], [0, 0.84, -2.05], [0.72, 0.84, -2.2]],
-    ],
-    wheels: { x: 0.86, z: [1.35, -1.35], r: 0.37, w: 0.3 },
-    front: { y: 0.24, z: 1.86, x: 0.66 }, back: { y: 0.82, z: -2.16, x: 0.66 },
-  },
-  bruiser: { // six wheels, a flat armoured hull and a low turret with a slit to look through
-    name: 'Bruiser', color: '#ff3d7f',
-    shapes: [
-      { slices: [
-        [2.25, [[0.62, 0.52], [0.72, 0.62], [0.66, 0.72], [0, 0.72]]],
-        [1.3, [[0.74, 0.34], [0.94, 0.72], [0.74, 1.06], [0, 1.06]]],
-        [-1.35, [[0.74, 0.34], [1.02, 0.76], [0.8, 1.12], [0, 1.12]]],
-        [-2.2, [[0.62, 0.5], [0.86, 0.8], [0.7, 1.0], [0, 1.0]]],
-      ], glow: [['along', 1], ['along', 2, 0, 1], ['round', 1, 1, 3], ['round', 2, 1, 3], ['round', 3, 0, 3], ['round', 0, 0, 3]] },
-      { slices: [
-        [0.8, [[0.34, 1.06], [0.4, 1.1], [0.36, 1.14], [0, 1.14]]],
-        [0.25, [[0.62, 1.08], [0.72, 1.26], [0.5, 1.5], [0, 1.5]]],
-        [-0.75, [[0.62, 1.1], [0.72, 1.28], [0.5, 1.52], [0, 1.52]]],
-        [-1.3, [[0.34, 1.1], [0.42, 1.2], [0.34, 1.34], [0, 1.34]]],
-      ], glow: [['along', 2, 1, 2], ['round', 1, 2, 3], ['round', 2, 2, 3]] },
-    ],
-    bars: [[[0.24, 1.25, 0.64], [-0.24, 1.25, 0.64]]],
-    pipes: [[[0.52, 1.0, -1.35], [0.58, 1.62, -1.62]]],
-    wheels: { x: 0.96, z: [1.42, 0.02, -1.38], r: 0.52, w: 0.42 },
-    front: { y: 0.63, z: 2.27, x: 0.5 }, back: { y: 0.82, z: -2.22, x: 0.62 },
-  },
-  buggy: { // a pod in a cage, on four big wheels
-    name: 'Buggy', color: '#ffb43d',
-    shapes: [
-      { slices: [
-        [1.95, [[0.22, 0.4], [0.3, 0.48], [0.22, 0.56], [0, 0.57]]],
-        [0.9, [[0.42, 0.32], [0.54, 0.54], [0.44, 0.76], [0, 0.78]]],
-        [-0.5, [[0.5, 0.32], [0.64, 0.58], [0.56, 0.84], [0, 0.84]]],
-        [-1.3, [[0.46, 0.38], [0.58, 0.64], [0.5, 0.96], [0, 0.98]]],
-        [-1.85, [[0.3, 0.52], [0.4, 0.68], [0.34, 0.86], [0, 0.88]]],
-      ], glow: [['along', 1], ['round', 0, 0, 3], ['round', 4, 0, 3]] },
-      { glass: true, slices: [
-        [0.8, [[0.4, 0.74], [0.3, 0.78], [0, 0.79]]],
-        [0.2, [[0.46, 0.8], [0.36, 1.06], [0, 1.08]]],
-        [-0.55, [[0.48, 0.84], [0.38, 1.1], [0, 1.12]]],
-        [-0.8, [[0.48, 0.86], [0.42, 0.9], [0, 0.9]]],
-      ], glow: [] },
-    ],
-    // the cage over the seats and the arms that hold the wheels
-    bars: [
-      [[0.5, 0.78, 0.85], [0.44, 1.38, 0.05]], [[0.44, 1.38, 0.05], [0.44, 1.4, -0.75]], [[0.44, 1.4, -0.75], [0.44, 0.92, -1.55]],
-      [[0.44, 1.38, 0.05], [-0.44, 1.38, 0.05]], [[0.44, 1.4, -0.75], [-0.44, 1.4, -0.75]],
-    ],
-    arms: [[[0.36, 0.5, 1.5], [0.86, 0.44, 1.35]], [[0.42, 0.44, 0.95], [0.86, 0.44, 1.35]], [[0.5, 0.52, -0.9], [0.86, 0.46, -1.35]], [[0.42, 0.62, -1.6], [0.86, 0.46, -1.35]]],
-    wheels: { x: 0.98, z: [1.35, -1.35], r: 0.46, w: 0.36 },
-    front: { y: 0.48, z: 1.97, x: 0.2 }, back: { y: 0.7, z: -1.87, x: 0.3 },
-  },
-  phantom: { // an arrowhead with two fins
-    name: 'Phantom', color: '#8a6bff',
-    shapes: [
-      { slices: [
-        [2.35, [[0.08, 0.26], [0.12, 0.3], [0.06, 0.34], [0, 0.35]]],
-        [0.9, [[0.5, 0.18], [0.66, 0.36], [0.44, 0.6], [0, 0.66]]],
-        [-0.5, [[0.72, 0.18], [0.96, 0.42], [0.56, 0.78], [0, 0.94]]],
-        [-1.55, [[0.8, 0.24], [1.08, 0.5], [0.6, 0.8], [0, 0.9]]],
-        [-2.05, [[0.6, 0.4], [0.94, 0.54], [0.5, 0.72], [0, 0.76]]],
-      ], glow: [['along', 1], ['along', 3, 0, 3], ['round', 4, 0, 3]] },
-      { glass: true, slices: [
-        [1.05, [[0.26, 0.6], [0.14, 0.64], [0, 0.65]]],
-        [0.1, [[0.42, 0.74], [0.2, 0.98], [0, 1.02]]],
-        [-0.9, [[0.36, 0.84], [0.16, 1.02], [0, 1.05]]],
-        [-1.5, [[0.2, 0.84], [0.1, 0.9], [0, 0.91]]],
-      ], glow: [] },
-    ],
-    fins: [[[0.72, 0.66, -0.95], [0.86, 0.6, -2.0], [0.98, 1.18, -2.25], [0.9, 1.16, -1.8]]],
-    wheels: { x: 0.84, z: [1.35, -1.35], r: 0.38, w: 0.3 },
-    front: { y: 0.3, z: 2.37, x: 0.08 }, back: { y: 0.58, z: -2.07, x: 0.6 },
-  },
-};
-export const CARS = Object.entries(VEHICLES).map(([id, { name, color }]) => ({ id, name, color }));
-
-// Yours first, then the others in turn for the computer drivers.
-export const lineup = (mine, count) => {
-  const from = Math.max(0, CARS.findIndex((c) => c.id === mine));
-  return Array.from({ length: count }, (_, i) => CARS[(from + i) % CARS.length]);
-};
+import { CYAN, AMBER, RED, dot, flat, halo, light } from './paint.js';
+import { VEHICLES } from './vehicles.js';
 
 // What shiny things reflect: a dark hall with neon tubes and a soft light above.
 export function reflections(renderer) {
@@ -261,7 +148,8 @@ function shapesOf(id) {
   return built[id] = { body: body.done(), glass: glass.done(), core: core.done(), haze: hazeOf(lines), front: front.done(), back: back.done(), tyre, rim: rim.done() };
 }
 
-export function buildBody(id, { reflect }) {
+// The vehicle itself, without the lights around it.
+function buildBody(id, reflect) {
   const car = VEHICLES[id], shape = shapesOf(id), neon = new THREE.Color(car.color), shell = new THREE.Group();
   const solid = (color, roughness, metalness, shine) => new THREE.MeshStandardMaterial({ color, roughness, metalness, envMap: reflect, envMapIntensity: shine });
   const bright = (color) => new THREE.MeshBasicMaterial({ color, toneMapped: false });
@@ -288,5 +176,60 @@ export function buildBody(id, { reflect }) {
     brake: (on) => stop.color.set(on ? '#ff8a9c' : '#d8102f'),
     lamps: { front: car.front.z, back: car.back.z, y: car.front.y, x: car.front.x },
     tail: { y: car.back.y, x: car.back.x },
+  };
+}
+
+// A whole car, ready to drive: the vehicle, its glow and shadow on the road, flames and shield.
+export function buildCar(id, reflect) {
+  const car = new THREE.Group();
+  const neon = VEHICLES[id].color, { shell, wheels, brake, radius, lamps, tail } = buildBody(id, reflect);
+  car.add(shell, ...wheels.map(({ w }) => w));
+
+  const pool = (w, l, material, z, y = 0.04) => {
+    const mesh = flat(w, l, material, 0, y, z);
+    car.add(mesh);
+    return mesh;
+  };
+  pool(4.8, 7.4, light(neon, 0.75, { map: dot }), 0); // neon under the car
+  // and the car's own shadow on top of that, so it stands on the road
+  pool(3, 6, new THREE.MeshBasicMaterial({ map: dot, color: '#000000', transparent: true, opacity: 0.95, depthWrite: false }), 0, 0.05).renderOrder = 1;
+  pool(5.5, 13, light('#cfe6ff', 0.2, { map: dot }), lamps.front + 5.4); // headlights on the road
+
+  const lamp = (color, x, y, z, w, h, opacity) => {
+    const glow = halo(color, opacity);
+    glow.position.set(x, y, z);
+    glow.scale.set(w, h, 1);
+    shell.add(glow);
+    return glow.material;
+  };
+  for (const x of [-lamps.x, lamps.x]) lamp('#dcefff', x, lamps.y, lamps.front - 0.05, 0.8, 0.8, 0.5);
+  const stop = [-tail.x, tail.x].map((x) => lamp(RED, x, tail.y, lamps.back - 0.05, 1.3, 0.8, 0.45));
+
+  // Two flames that show while boosting
+  const flames = new THREE.Group(), fire = new THREE.ConeGeometry(0.24, 2.4, 10, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -1.2);
+  for (const x of [-0.45, 0.45]) {
+    const flame = new THREE.Mesh(fire, light(AMBER, 0.85, { side: THREE.DoubleSide }));
+    flame.position.set(x, 0.5, -2.1);
+    flames.add(flame);
+  }
+  flames.visible = false;
+  car.add(flames);
+
+  const shield = new THREE.Mesh(new THREE.SphereGeometry(2.7, 24, 12), light(CYAN, 0.16));
+  const edge = new THREE.Mesh(new THREE.RingGeometry(2.62, 2.8, 48), new THREE.MeshBasicMaterial({ color: CYAN, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide }));
+  edge.rotation.x = -Math.PI / 2;
+  edge.position.y = 0.1;
+  shield.scale.y = 0.7;
+  const bubble = new THREE.Group();
+  bubble.add(shield, edge);
+  bubble.visible = false;
+  car.add(bubble);
+
+  return {
+    car, shell, wheels, radius, lamps, tail, flames, bubble,
+    brake(on) {
+      brake(on);
+      for (const glow of stop) glow.opacity = on ? 1 : 0.45;
+    },
   };
 }

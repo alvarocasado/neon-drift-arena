@@ -2,8 +2,8 @@
 import { createThumbs, blockZoom, onPress } from '../src/input.js';
 import { keepAwake } from '../src/awake.js';
 import { ROOM, CODE, cleanCode, loadScript, peerOptions } from '../src/link.js';
+import { $ } from '../src/page.js';
 
-const $ = (id) => document.getElementById(id);
 let code = cleanCode(new URLSearchParams(location.search).get('s'));
 let peer = null, game = null, heard = 0, count = 0, sent = 0, soon = 0, misses = 0, over = false, screen = null;
 

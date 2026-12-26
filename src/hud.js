@@ -2,13 +2,13 @@
 import { TRACK } from './track.js';
 import { LAPS } from './sim.js';
 import { ITEMS } from './powerups.js';
+import { $, kept } from './page.js';
 
-const $ = (id) => document.getElementById(id);
 const PLACES = ['1st', '2nd', '3rd', '4th'];
-export const time = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
+const time = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
 
 const KEY = 'neon-drift-best';
-const best = () => { try { return JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { return {}; } };
+const best = () => { try { return JSON.parse(kept.get(KEY)) ?? {}; } catch { return {}; } };
 
 export function createHud() {
   const shown = {};
@@ -106,7 +106,7 @@ export function createHud() {
       write('record', `Best lap ${time(you.bestLap)}${old.race && race ? '. Your fastest race yet' : old.lap && lap ? '. Your fastest lap yet' : ''}`);
       const change = sim.level / sim.before;
       write('next', change > 1.03 ? 'The drivers will be quicker next time.' : change < 0.97 ? 'The drivers will take it a little easier next time.' : '');
-      try { localStorage.setItem(KEY, JSON.stringify({ race: race ? you.finish : old.race, lap: lap ? you.bestLap : old.lap, level: sim.level, races: sim.races })); } catch { /* private browsing */ }
+      kept.set(KEY, JSON.stringify({ race: race ? you.finish : old.race, lap: lap ? you.bestLap : old.lap, level: sim.level, races: sim.races }));
     },
     // Your last races on this device. Before they were kept, only the level was.
     races: () => { const { races, level } = best(); return races ?? (level ? [level] : []); },

@@ -1,7 +1,7 @@
 // Everything that can drive the car ends up in one shape: { steer, throttle, brake, boost, fire, use }.
 // The keyboard, the thumbs on the glass and the phone joystick all fill in the same shape.
 
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+import { clamp } from './math.js';
 
 // The thumb stick and the buttons for the other thumb. pads: { brake, boost, fire, use }. onChange hears about every move as it happens.
 export function createThumbs({ stick, pads, onChange = () => {} }) {

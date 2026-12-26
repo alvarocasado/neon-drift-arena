@@ -1,4 +1,5 @@
 // The arena: floor, walls, pillars to drift around and loose things to ram.
+import { facing } from './math.js';
 
 export const ARENA = { x: 95, z: 62, corner: 26 }; // half sizes, and how much each corner is cut
 
@@ -17,6 +18,12 @@ export const KINDS = {
 };
 
 export const START = { x: 0, z: 0, heading: Math.PI / 2 };
+
+// Whether a shot or a missile here would be in a wall or a pillar.
+export function solid(x, z) {
+  const ax = Math.abs(x), az = Math.abs(z);
+  return ax > ARENA.x || az > ARENA.z || ax + az > ARENA.x + ARENA.z - ARENA.corner || PILLARS.some((p) => Math.hypot(x - p.x, z - p.z) < p.r);
+}
 
 export function walls() {
   const { x, z, corner } = ARENA;
@@ -61,12 +68,10 @@ function layout() {
   return list;
 }
 
-const turnY = (a) => ({ x: 0, y: Math.sin(a / 2), z: 0, w: Math.cos(a / 2) });
-
 // Taller than they look, so nothing gets knocked over them.
 export function pushWall(RAPIER, world, w) {
   world.createCollider(
-    RAPIER.ColliderDesc.cuboid(w.hx, 12, w.hz).setTranslation(w.x, 12, w.z).setRotation(turnY(w.turn)).setFriction(0.1).setRestitution(0.4),
+    RAPIER.ColliderDesc.cuboid(w.hx, 12, w.hz).setTranslation(w.x, 12, w.z).setRotation(facing(w.turn)).setFriction(0.1).setRestitution(0.4),
   );
 }
 
@@ -91,7 +96,7 @@ export function addThings(RAPIER, world, list) {
   const reset = () => {
     for (const { body, at } of things) {
       body.setTranslation(at, true);
-      body.setRotation(turnY(at.turn), true);
+      body.setRotation(facing(at.turn), true);
       body.setLinvel({ x: 0, y: 0, z: 0 }, true);
       body.setAngvel({ x: 0, y: 0, z: 0 }, true);
     }
