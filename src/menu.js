@@ -1,9 +1,9 @@
-// The cards in the menu, for the race maps and the arenas: each shows its shape and your best result there.
+// The carousel in the menu, for the race maps and the arenas: each card shows its shape and your best result there.
 import { arenaOf } from './arena.js';
 import { ARENAS } from './arenas.js';
+import { calm } from './paint.js';
 import { trackOf } from './track.js';
 
-const card = (id) => `map-${id}`;
 
 // The road as a small drawing. A bridge is drawn again on top, with a gap beside it.
 function road({ list }, color) {
@@ -25,17 +25,55 @@ function field({ outline, round, boxes, color }) {
 
 const shape = ({ id, color }) => (ARENAS.some((a) => a.id === id) ? field(arenaOf(id)) : road(trackOf(id), color));
 
-// box: the element to fill. places: MAPS or ARENAS. onPick gets the id of the place. note gives the line below its name.
-// names is for the phone joystick, which shows the same choice as buttons.
-export function createCards(box, places, { onPick, note }) {
-  const notes = places.map((place) => {
-    const { id, name } = place;
-    const button = Object.assign(document.createElement('button'), { type: 'button', id: card(id), innerHTML: shape(place) });
+// A carousel: swipe it, tap a card at the side, or call step. The card in the middle is the one you pick.
+// box: the element to fill. places: MAPS or ARENAS. note gives the line below a place's name.
+// onMove is called when another card comes to the middle, and onPick when you tap the one that is there.
+export function createCarousel(box, places, { note, onMove, onPick }) {
+  const dots = Object.assign(document.createElement('div'), { className: 'dots' });
+  let at = 0, goal = -1; // the card in the middle, and the one it is on its way to
+  const cards = places.map((place, i) => {
+    const button = Object.assign(document.createElement('button'), { type: 'button', tabIndex: -1, innerHTML: shape(place) });
     const line = document.createElement('span');
-    button.append(Object.assign(document.createElement('b'), { textContent: name }), line);
-    button.onclick = () => onPick(id);
-    box.append(button);
-    return () => { line.textContent = note(id); };
+    button.append(Object.assign(document.createElement('b'), { textContent: place.name }), line);
+    button.onclick = () => (i === at ? onPick() : slide(i));
+    dots.append(document.createElement('i'));
+    return { button, line };
   });
-  return { refresh() { for (const write of notes) write(); }, id: card, names: places.map(({ id, name }) => [card(id), name]) };
+  box.append(...cards.map(({ button }) => button));
+  box.after(dots);
+
+  const middle = ({ button }) => button.offsetLeft + button.offsetWidth / 2 - box.clientWidth / 2;
+  const mark = (i) => {
+    at = i;
+    cards.forEach(({ button }, n) => { button.classList.toggle('on', n === i); dots.children[n].classList.toggle('on', n === i); });
+  };
+  function slide(i, behavior = calm ? 'instant' : 'smooth') {
+    goal = i;
+    box.scrollTo({ left: middle(cards[i]), behavior });
+    if (i === at) return;
+    mark(i);
+    onMove();
+  }
+  box.addEventListener('scroll', () => {
+    const far = (card) => Math.abs(middle(card) - box.scrollLeft);
+    const i = cards.reduce((best, card, n) => (far(card) < far(cards[best]) ? n : best), 0);
+    if (goal >= 0 && i !== goal) return; // still passing the cards in between
+    goal = -1;
+    if (i !== at) { mark(i); onMove(); }
+  });
+  // A finger or the wheel takes over from wherever it was going.
+  for (const type of ['pointerdown', 'wheel']) box.addEventListener(type, () => { goal = -1; }, { passive: true });
+  // Turning the phone changes the widths, so put the same card back in the middle.
+  new ResizeObserver(() => { if (box.clientWidth) slide(at, 'instant'); }).observe(box);
+
+  return {
+    get place() { return places[at]; },
+    step(by) { slide((at + by + places.length) % places.length); },
+    // Shows or hides it, with this place in the middle.
+    show(id) {
+      box.hidden = dots.hidden = id === undefined;
+      if (id === undefined) return;
+      places.forEach((place, i) => { cards[i].line.textContent = note(place.id); if (place.id === id) mark(i); });
+    },
+  };
 }

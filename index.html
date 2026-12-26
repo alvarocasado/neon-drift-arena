@@ -120,8 +120,13 @@ addEventListener('error', (event) => {
 <div id="maps" class="cover" hidden>
   <div>
     <h2 id="pickPlace">Pick a map</h2>
-    <div id="cards" class="cards"></div>
-    <div id="arenas" class="cards" hidden></div>
+    <div class="carousel">
+      <div id="cards" class="cards"></div>
+      <div id="arenas" class="cards" hidden></div>
+      <button id="lastPlace" type="button" aria-label="Previous">‹</button>
+      <button id="nextPlace" type="button" aria-label="Next">›</button>
+    </div>
+    <button id="choose" class="main" type="button">Choose</button>
     <button id="toHome" type="button">Back</button>
   </div>
 </div>

@@ -7,7 +7,7 @@ import { createHud } from './hud.js';
 import { createRemote } from './remote.js';
 import { ARENAS } from './arenas.js';
 import { MAPS } from './maps.js';
-import { createCards } from './menu.js';
+import { createCarousel } from './menu.js';
 import { turnTo } from './math.js';
 import { $, kept, tab } from './page.js';
 import { createSound } from './sound.js';
@@ -55,16 +55,14 @@ async function boot() {
     startAgain();
   };
 
-  const screens = { start: ['start', 'go'], maps: ['maps', ''], cars: ['cars', 'drive'], paused: ['menu', 'resume'], finished: ['results', 'again'], pairing: ['pair', 'unpair'] };
+  const screens = { start: ['start', 'go'], maps: ['maps', 'choose'], cars: ['cars', 'drive'], paused: ['menu', 'resume'], finished: ['results', 'again'], pairing: ['pair', 'unpair'] };
   // What the phone joystick shows in each state: buttons that press the ones here.
-  const phoneButtons = { start: ['go', 'arena', 'free'], cars: ['drive', 'car', 'undo'], paused: ['resume', 'restart', 'sound', 'exit'], finished: ['again', 'leave'], driving: ['camera', 'pause'], pairing: ['go', 'arena', 'free'] };
-  const NAMES = { car: () => `Car: ${CARS[mine].name}` };
-  const buttons = () => (state === 'maps' ? [...cards[mode].names.map(([id]) => id), 'toHome'] : phoneButtons[state]);
+  const phoneButtons = { start: ['go', 'arena', 'free'], maps: ['choose', 'nextPlace', 'lastPlace', 'toHome'], cars: ['drive', 'car', 'undo'], paused: ['resume', 'restart', 'sound', 'exit'], finished: ['again', 'leave'], driving: ['camera', 'pause'], pairing: ['go', 'arena', 'free'] };
+  const NAMES = { car: () => `Car: ${CARS[mine].name}`, choose: () => `Choose ${carousels[mode].place.name}`, nextPlace: 'Next', lastPlace: 'Previous' };
   const tellPhone = () => remote.show({
     driving: state === 'driving',
     title: { paused: 'Paused', finished: $('won').textContent, maps: $('pickPlace').textContent, cars: 'Pick a car' }[state] ?? '',
-    equal: state === 'maps', // no button is the main one
-    buttons: buttons().map((id) => [id, NAMES[id]?.call?.() ?? NAMES[id] ?? $(id).textContent]),
+    buttons: phoneButtons[state].map((id) => [id, NAMES[id]?.call?.() ?? NAMES[id] ?? $(id).textContent]),
   });
   const inMenu = () => ['start', 'maps', 'cars', 'pairing'].includes(state);
   const show = (next) => {
@@ -74,7 +72,7 @@ async function boot() {
     $('hud').hidden = state !== 'driving';
     input.show(state === 'driving');
     if (state === 'driving') document.activeElement?.blur(); // so the keyboard keeps driving the car
-    else $(screens[state][1] || cards[mode].id(where[mode])).focus({ preventScroll: true });
+    else $(screens[state][1]).focus({ preventScroll: true });
     view.show(inMenu());
     tellPhone();
   };
@@ -93,9 +91,7 @@ async function boot() {
     mode = what;
     if (mode === 'arena') return pickCar(mode);
     $('pickPlace').textContent = mode === 'race' ? 'Pick a map' : 'Pick an arena';
-    $('cards').hidden = mode !== 'race';
-    $('arenas').hidden = mode !== 'fight';
-    cards[mode].refresh();
+    for (const [name, places] of Object.entries(carousels)) places.show(name === mode ? where[mode] : undefined);
     show('maps');
   };
   const pickCar = (place) => {
@@ -109,12 +105,17 @@ async function boot() {
     else if (state === 'cars') exit();
     else if (state === 'maps' || state === 'pairing') show('start');
   };
-  const choice = (box, places, key) => createCards(box, places, { note: (id) => hud.best(id), onPick(id) { where[mode] = id; kept.set(key, id); pickCar(id); } });
-  const cards = { race: choice($('cards'), MAPS, MAP_KEY), fight: choice($('arenas'), ARENAS, ARENA_KEY) };
-  Object.assign(NAMES, Object.fromEntries([...cards.race.names, ...cards.fight.names]));
+  const choose = () => {
+    const { id } = carousels[mode].place;
+    where[mode] = id;
+    kept.set(mode === 'race' ? MAP_KEY : ARENA_KEY, id);
+    pickCar(id);
+  };
+  const choices = { note: (id) => hud.best(id), onMove: tellPhone, onPick: choose };
+  const carousels = { race: createCarousel($('cards'), MAPS, choices), fight: createCarousel($('arenas'), ARENAS, choices) };
   const pause = () => { if (state === 'driving') show('paused'); };
   const remote = createRemote({
-    onPress: (id) => { used = performance.now(); if (buttons().includes(id)) $(id).click(); },
+    onPress: (id) => { used = performance.now(); if (phoneButtons[state].includes(id)) $(id).click(); },
     onChange: (on) => {
       $('joystick').textContent = on ? 'Phone connected' : 'Use phone as joystick';
       if (on) { tellPhone(); if (state === 'pairing') show('start'); }
@@ -137,6 +138,9 @@ async function boot() {
   $('exit').onclick = $('leave').onclick = exit;
   go.onclick = () => play('race');
   $('drive').onclick = () => show('driving');
+  $('choose').onclick = choose;
+  $('nextPlace').onclick = () => carousels[mode].step(1);
+  $('lastPlace').onclick = () => carousels[mode].step(-1);
   $('toHome').onclick = $('undo').onclick = $('unpair').onclick = back;
   $('joystick').onclick = () => { show('pairing'); remote.open(); };
   const nameCar = () => {
@@ -153,12 +157,12 @@ async function boot() {
   };
   $('car').onclick = $('nextCar').onclick = () => changeCar(1);
   $('lastCar').onclick = () => changeCar(-1);
-  // Left and right change the car, or walk past the maps.
+  // Left and right change the car, or the map.
   addEventListener('keydown', (e) => {
     const by = { ArrowLeft: -1, ArrowRight: 1 }[e.code];
     if (!by) return;
     if (state === 'cars') changeCar(by);
-    if (state === 'maps') (document.activeElement[by < 0 ? 'previousElementSibling' : 'nextElementSibling'] ?? document.activeElement).focus();
+    if (state === 'maps') carousels[mode].step(by);
   });
   $('arena').onclick = () => play('fight');
   $('free').onclick = () => play('arena');
@@ -241,7 +245,7 @@ async function boot() {
 
   goTo(where.race);
   nameCar();
-  for (const set of Object.values(cards)) set.refresh();
+  carousels.race.show(where.race);
   view.show(true);
   requestAnimationFrame(frame);
   go.disabled = false;

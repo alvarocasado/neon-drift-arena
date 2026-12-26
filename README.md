@@ -66,7 +66,7 @@ There is no build step. Serve the folder with any static server, for example `py
 - `src/awake.js`: keeps the screen on while playing
 - `src/sim.js`: the game and race rules without any drawing
 - `src/hud.js`: what you see while driving, the results and your best scores
-- `src/menu.js`: the map cards in the menu. The steps of the menu are in `src/main.js`.
+- `src/menu.js`: the carousel of maps and arenas in the menu. The steps of the menu are in `src/main.js`.
 - `src/view.js`: puts the picture together, and both cameras. `src/scenery.js` has the roads, the bridge and the city, `src/beach.js` Miami Beach at night with its made-up hotels, `src/effects.js` what comes and goes (shots, trails, smoke, power-ups), and `src/paint.js` the colours and glowing materials they share.
 - `src/math.js`, `src/page.js`: small helpers
 - `src/input.js`: touch and keyboard
