@@ -34,7 +34,7 @@ async function loadShape(id) {
     g.setIndex(new THREE.BufferAttribute(new Uint16Array(file, data + p.index, p.corners), 1));
     g.userData = { size: p.size, shared: true };
     g.computeBoundingBox();
-    if (name === 'paint' || name === 'trim') {
+    if (name.startsWith('paint') || name === 'trim') {
       front = Math.max(front, g.boundingBox.max.z * p.size);
       back = Math.min(back, g.boundingBox.min.z * p.size);
     }
@@ -67,27 +67,15 @@ export function reflections(renderer) {
   return texture;
 }
 
+// The second body colour (on a pale car, on a bright car), the third, and the wheels.
+const COLOURS = {
+  rally: { second: ['#12161d', '#12161d'], third: '#c4102e', wheel: '#c9ced6', lens: '#0a0f16' },
+  suv: { second: ['#0b0e14', '#0b0e14'], wheel: '#59626d' },
+};
+
 const metal = (color, roughness, metalness) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
 
-// Two broad stripes over the car and a light flank, worked out from where a point is on the body.
-function livery(material, second) {
-  second = new THREE.Color(second);
-  material.onBeforeCompile = (s) => {
-    s.uniforms.second = { value: second };
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBody;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBody = position;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBody;\nuniform vec3 second;')
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        float side = abs(vBody.x), edge = fwidth(side), slope = vBody.y + vBody.z * 0.22, soft = fwidth(slope);
-        float stripes = smoothstep(0.035 - edge, 0.035, side) * (1.0 - smoothstep(0.12, 0.12 + edge, side));
-        float flank = 1.0 - smoothstep(0.21, 0.21 + soft, slope);
-        diffuseColor.rgb = mix(diffuseColor.rgb, second, max(stripes * step(0.2, slope), flank));`);
-  };
-  material.customProgramCacheKey = () => 'livery';
-  return material;
-}
-
-// paint: the colour of the body. light: true when that is a pale one, so stripes need a strong colour.
+// paint: the colour of the body. light: true when that is a pale one, so the second colour is a strong one.
 export function buildBody(id, { paint, light, reflect }) {
   const { geometry, wheels: at, middle, radius, scale, front, back } = shapes[id];
   const shell = new THREE.Group(), body = new THREE.Group();
@@ -95,18 +83,22 @@ export function buildBody(id, { paint, light, reflect }) {
   body.position.z = -middle * scale;
   shell.add(body);
 
+  const { second, third, wheel, lens } = COLOURS[id] ?? {};
   const looks = {
     paint: Object.assign(metal(paint, 0.24, 0.55), { side: THREE.DoubleSide }), // so nothing shines through the door gaps
+    paint2: metal(second?.[light ? 0 : 1] ?? '#0b0e14', 0.24, 0.4),
+    paint3: metal(third ?? '#0b0e14', 0.3, 0.3),
     trim: metal('#0b0e14', 0.5, 0.2),
     glass: metal('#04070c', 0.06, 0.6),
     chrome: metal('#c9d3de', 0.16, 1),
     head: new THREE.MeshBasicMaterial({ color: '#eaf6ff' }),
     tail: new THREE.MeshBasicMaterial({ color: '#a80f2c' }),
-    rim: metal('#b9c4d2', 0.25, 0.95),
+    lens: metal(lens ?? '#aebccb', 0.08, 0.7),
+    red: Object.assign(metal('#5c0614', 0.08, 0.2), { emissive: new THREE.Color('#30020a') }),
+    rim: metal(wheel ?? '#b9c4d2', 0.25, 0.95),
     tyre: metal('#101319', 0.75, 0),
   };
   for (const m of Object.values(looks)) if (m.isMeshStandardMaterial) { m.envMap = reflect; m.envMapIntensity = 1.1; }
-  if (id === 'rally') { livery(looks.paint, light ? '#d3123f' : '#e6edf5'); looks.rim.color.set('#e9eef5'); }
 
   const part = (name, into) => {
     if (!geometry[name]) return;
@@ -114,17 +106,17 @@ export function buildBody(id, { paint, light, reflect }) {
     mesh.scale.setScalar(geometry[name].userData.size);
     into.add(mesh);
   };
-  for (const name of ['paint', 'trim', 'glass', 'chrome', 'head', 'tail']) part(name, body);
+  for (const name of ['paint', 'paint2', 'paint3', 'trim', 'glass', 'chrome', 'head', 'lens', 'tail', 'red']) part(name, body);
 
   if (id === 'rally') {
-    const add = (g, look, x, y, z) => { const m = new THREE.Mesh(g, look); m.position.set(x, y, z); body.add(m); return m; };
-    const lamp = new THREE.CylinderGeometry(0.105, 0.085, 0.09, 20).rotateX(Math.PI / 2), lens = new THREE.CircleGeometry(0.09, 20);
-    for (const x of [-0.42, -0.15, 0.15, 0.42]) { add(lamp, looks.trim, x, 0.76, 1.8); add(lens, looks.head, x, 0.76, 1.85); }
-    add(new THREE.BoxGeometry(1.1, 0.035, 0.05), looks.trim, 0, 0.655, 1.78);
-    add(new THREE.BoxGeometry(1.5, 0.035, 0.34), looks.trim, 0, 1.6, -1.8).rotation.x = 0.14;
-    for (const x of [-0.75, 0.75]) add(new THREE.BoxGeometry(0.03, 0.14, 0.36), looks.paint, x, 1.59, -1.8);
-    for (const x of [-0.45, 0.45]) add(new THREE.BoxGeometry(0.04, 0.24, 0.16), looks.trim, x, 1.49, -1.74);
-    for (const x of [-0.8, 0.8]) for (const z of [0.86, -1.72]) add(new THREE.BoxGeometry(0.26, 0.3, 0.02), looks.trim, x, 0.24, z);
+    // Two small lights in each dark headlamp
+    const lamp = new THREE.CircleGeometry(0.036, 20);
+    for (const x of [0.53, 0.64]) for (const side of [-1, 1]) {
+      const m = new THREE.Mesh(lamp, looks.head);
+      m.position.set(x * side, 0.62, 1.972);
+      m.rotation.x = -0.5;
+      body.add(m);
+    }
   }
 
   const wheels = at.map(([x, y, z]) => {
@@ -140,7 +132,7 @@ export function buildBody(id, { paint, light, reflect }) {
   });
   return {
     shell, wheels, looks, radius: radius * scale,
-    lamps: { front: (front - middle) * scale, back: (back - middle) * scale, y: { supercar: 0.62, muscle: 0.68, rally: 0.7, suv: 0.82, sedan: 0.66 }[id] * scale },
-    tail: { supercar: 0.96, muscle: 0.83, rally: 0.88, suv: 0.98, sedan: 0.9 }[id] * scale,
+    lamps: { front: (front - middle) * scale, back: (back - middle) * scale, y: { supercar: 0.62, muscle: 0.68, rally: 0.62, suv: 0.88, sedan: 0.66 }[id] * scale },
+    tail: { supercar: 0.96, muscle: 0.83, rally: 0.8, suv: 1.0, sedan: 0.9 }[id] * scale,
   };
 }
