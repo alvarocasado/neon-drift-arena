@@ -1,7 +1,9 @@
 // The game's end of the phone joystick: shows a QR code, then listens to the phone.
 import { ROOM, LETTERS, CODE, loadScript, peerOptions, testPort } from './link.js';
+import { clamp } from './math.js';
+import { $, tab } from './page.js';
 
-const $ = (id) => document.getElementById(id);
+const CODE_KEY = 'neon-drift-code';
 const SILENCE = 1500; // ms without a word from the phone before it counts as gone
 
 export function createRemote({ onPress, onChange }) {
@@ -30,9 +32,9 @@ export function createRemote({ onPress, onChange }) {
 
   function meet() {
     // Keep the same code through a reload, so a phone that was connected finds its way back.
-    try { code ||= sessionStorage.getItem('neon-drift-code') ?? ''; } catch { /* private browsing */ }
+    code ||= tab.get(CODE_KEY) ?? '';
     if (code.length !== CODE) code = Array.from(crypto.getRandomValues(new Uint32Array(CODE)), (n) => LETTERS[n % LETTERS.length]).join('');
-    try { sessionStorage.setItem('neon-drift-code', code); } catch { /* private browsing */ }
+    tab.set(CODE_KEY, code);
     const p = peer = new window.Peer(ROOM + code, peerOptions);
     p.on('open', () => {
       const page = new URL('joystick/', location.href.split(/[?#]/)[0]), link = new URL(page);
@@ -55,7 +57,7 @@ export function createRemote({ onPress, onChange }) {
       if (e.type === 'unavailable-id') { // our own code can stay taken for a moment after a reload
         p.destroy();
         code = '';
-        try { sessionStorage.removeItem('neon-drift-code'); } catch { /* private browsing */ }
+        tab.remove(CODE_KEY);
         meet();
       } else if (!remote.on) say('No connection yet. Check the internet. Still trying.');
     });
@@ -64,7 +66,7 @@ export function createRemote({ onPress, onChange }) {
   function listen(c, m) {
     if (!m || typeof m !== 'object') return;
     if (m.hello) { // the latest phone to scan takes over
-      if (phone && phone !== c) { phone.send({ bye: true }); }
+      if (phone && phone !== c) phone.send({ bye: true });
       phone = c;
       newest = 0;
       trips = [];
@@ -80,7 +82,7 @@ export function createRemote({ onPress, onChange }) {
     if (!remote.on) { remote.on = true; onChange(true); }
     if (m.n > newest) { // messages may arrive out of order, and only the latest one matters
       newest = m.n;
-      remote.steer = Math.max(-1, Math.min(1, Number(m.s) || 0));
+      remote.steer = clamp(Number(m.s) || 0, -1, 1);
       remote.brake = m.b === 1;
       remote.boost = m.x === 1;
       remote.fire = m.f === 1;

@@ -1,5 +1,6 @@
 // The race track: a closed loop with walls, and the line the computer drivers follow.
 import { pushWall, addThings } from './arena.js';
+import { clamp } from './math.js';
 
 // The middle of the road, in driving order. The start line is at the first point.
 const POINTS = [
@@ -8,7 +9,7 @@ const POINTS = [
 ];
 export const ROAD = 9;      // half width, metres
 const GAP = 3;              // rough metres between samples
-const WALL = 1.4;
+export const WALL_HEIGHT = 1.4;
 
 const wrap = (i, n) => ((i % n) + n) % n;
 
@@ -64,7 +65,7 @@ function makeTrack() {
     for (let i = 0; i < count; i++) {
       const p = list[i], a = spot(i - 4, line[wrap(i - 4, count)]), b = spot(i + 4, line[wrap(i + 4, count)]);
       const want = ((a.x + b.x) / 2 - p.x) * -p.tz + ((a.z + b.z) / 2 - p.z) * p.tx;
-      line[i] += (Math.max(-ROAD + 3.2, Math.min(ROAD - 3.2, want)) - line[i]) * 0.4;
+      line[i] += (clamp(want, -ROAD + 3.2, ROAD - 3.2) - line[i]) * 0.4;
     }
   }
   const bend = bends((i) => spot(i, line[i]), count);
@@ -116,11 +117,10 @@ export function buildTrack(RAPIER, world) {
     for (let i = 0; i < TRACK.count; i++) {
       const a = TRACK.spot(i, side * (ROAD + 1)), b = TRACK.spot(i + 1, side * (ROAD + 1));
       pushWall(RAPIER, world, {
-        x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, hx: Math.hypot(b.x - a.x, b.z - a.z) / 2 + 0.05, hz: 1, h: WALL,
+        x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, hx: Math.hypot(b.x - a.x, b.z - a.z) / 2 + 0.05, hz: 1,
         turn: -Math.atan2(b.z - a.z, b.x - a.x),
       });
     }
   }
   return addThings(RAPIER, world, layout());
 }
-export const WALL_HEIGHT = WALL;

@@ -51,12 +51,14 @@ There is no build step. Serve the folder with any static server, for example `py
 - `src/driver.js`: the computer drivers. They follow a level set by your last five races, the newest counting most (your first race adjusts lap by lap). If the track or car changes, measure `LAPS_AT` again.
 - `src/weapons.js`: the gun and the boost. The numbers to tune are at the top.
 - `src/powerups.js`: the pick-ups and what each does. The numbers to tune are at the top.
-- `src/cars.js`: how the four vehicles look. They are our own designs, drawn by the code from the lists of points at the top. They all drive the same.
+- `src/vehicles.js`: the four vehicles, as lists of points. They are our own designs, and they all drive the same.
+- `src/cars.js`: builds the vehicles from those points, with their glow, flames and shield
 - `src/sound.js`: all the sound, made from waves and noise
 - `src/awake.js`: keeps the screen on while playing
 - `src/sim.js`: the game and race rules without any drawing
 - `src/hud.js`: race information, map and results
-- `src/view.js`: the drawing and both cameras
+- `src/view.js`: puts the picture together, and both cameras. `src/scenery.js` has the places and the city, `src/effects.js` what comes and goes (shots, trails, smoke, power-ups), and `src/paint.js` the colours and glowing materials they share.
+- `src/math.js`, `src/page.js`: small helpers
 - `src/input.js`: touch and keyboard
 - `src/remote.js` and `joystick/`: the game's end and the phone's end of the joystick. `src/link.js` is what they share.
 - `sw.js`: offline copy. Add new files to its list.

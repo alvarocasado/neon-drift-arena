@@ -1,10 +1,11 @@
 // All sound is made here from simple waves and noise, so there is nothing to download.
+import { kept } from './page.js';
+
 const KEY = 'neon-drift-sound';
 const GEARS = [0, 9, 16, 24, 33, 44, 62]; // speed at which each gear ends, m/s
 
 export function createSound() {
-  let on = true, ctx = null, out, noise, engine, rival, skid, rush, second = 99;
-  try { on = localStorage.getItem(KEY) !== 'off'; } catch { /* private browsing */ }
+  let on = kept.get(KEY) !== 'off', ctx = null, out, noise, engine, rival, skid, rush, second = 99;
 
   const glide = (param, value, time = 0.05) => param.setTargetAtTime(value, ctx.currentTime, time);
 
@@ -107,7 +108,7 @@ export function createSound() {
     get on() { return on; },
     toggle() {
       on = !on;
-      try { localStorage.setItem(KEY, on ? 'on' : 'off'); } catch { /* private browsing */ }
+      kept.set(KEY, on ? 'on' : 'off');
       wake();
       if (ctx) glide(out.gain, on ? 0.55 : 0, 0.02);
       return on;
@@ -138,8 +139,12 @@ export function createSound() {
 
       const me = sim.pose();
       let near = null, gap = 60;
-      for (const o of sim.racers.slice(1)) { const p = sim.pose(o), d = Math.hypot(p.x - me.x, p.z - me.z); if (d < gap) { gap = d; near = o; } }
-      if (near) { const w = Math.min(60, Math.hypot(near.car.vx, near.car.vz)); rival(50 + revs(w) * 140, 700, 0.09 * (1 - gap / 60)); } else rival(60, 200, 0);
+      for (const o of sim.racers.slice(1)) {
+        const p = sim.pose(o), d = Math.hypot(p.x - me.x, p.z - me.z);
+        if (d < gap) { gap = d; near = o; }
+      }
+      if (near) rival(50 + revs(Math.min(60, Math.hypot(near.car.vx, near.car.vz))) * 140, 700, 0.09 * (1 - gap / 60));
+      else rival(60, 200, 0);
 
       const now = sim.place === 'track' ? Math.max(0, Math.ceil(-sim.clock)) : 0;
       if (now !== second) {

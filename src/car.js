@@ -3,6 +3,8 @@
 //
 // Heading h: forward is (sin h, cos h) on the x/z floor. Steering and slip are positive to the right.
 
+import { clamp, facing } from './math.js';
+
 export const CAR = {
   mass: 1250,
   half: { x: 0.95, y: 0.55, z: 2.1 },
@@ -27,14 +29,13 @@ export const CAR = {
 };
 
 const G = 9.81;
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export function createCar(RAPIER, world, { x = 0, z = 0, heading = 0 } = {}) {
   const c = CAR;
   const body = world.createRigidBody(
     RAPIER.RigidBodyDesc.dynamic()
       .setTranslation(x, c.half.y + 0.25, z)
-      .setRotation({ x: 0, y: Math.sin(heading / 2), z: 0, w: Math.cos(heading / 2) })
+      .setRotation(facing(heading))
       .enabledTranslations(true, false, true) // the floor is flat, so the car can never flip
       .enabledRotations(false, true, false)
       .setCanSleep(false)
@@ -67,7 +68,7 @@ export function createCar(RAPIER, world, { x = 0, z = 0, heading = 0 } = {}) {
 export function placeCar(car, { x, z, heading }) {
   const { body } = car;
   body.setTranslation({ x, y: body.translation().y, z }, true);
-  body.setRotation({ x: 0, y: Math.sin(heading / 2), z: 0, w: Math.cos(heading / 2) }, true);
+  body.setRotation(facing(heading), true);
   body.setLinvel({ x: 0, y: 0, z: 0 }, true);
   body.setAngvel({ x: 0, y: 0, z: 0 }, true);
   Object.assign(car, { steer: 0, pull: 0, side: 0, speed: 0, slip: 0, sliding: 0, drift: 0, hard: 0, wet: 1, vx: 0, vz: 0, heading });

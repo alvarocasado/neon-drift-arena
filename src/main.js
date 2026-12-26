@@ -1,14 +1,16 @@
 import RAPIER from '../vendor/rapier.mjs';
+import { keepAwake } from './awake.js';
 import { createSim, STEP } from './sim.js';
 import { createView } from './view.js';
 import { createInput, blockZoom, onPress } from './input.js';
 import { createHud } from './hud.js';
 import { createRemote } from './remote.js';
-import { keepAwake } from './awake.js';
-import { CARS } from './cars.js';
+import { turnTo } from './math.js';
+import { $, kept, tab } from './page.js';
 import { createSound } from './sound.js';
+import { CARS, lineup } from './vehicles.js';
 
-const $ = (id) => document.getElementById(id);
+const CAR_KEY = 'neon-drift-car';
 const go = $('go');
 
 async function boot() {
@@ -19,6 +21,10 @@ async function boot() {
   let sim, prev, now, left = 0, last = 0, quiet = 0, after = 0;
   let state = 'start'; // start, driving, paused, finished or pairing
   let used = 0; // when the state last changed or the phone last pressed something
+
+  // Your vehicle, remembered on this device. The others get different ones.
+  let mine = Math.max(0, CARS.findIndex((c) => c.id === kept.get(CAR_KEY)));
+  const handOut = () => lineup(CARS[mine].id, sim.racers.length).forEach(({ id, color }, i) => Object.assign(sim.racers[i], { vehicle: id, color }));
 
   const poses = () => sim.racers.map((r) => sim.pose(r));
   const startAgain = () => {
@@ -31,6 +37,7 @@ async function boot() {
     if (sim?.place !== place) {
       sim = sims[place] ??= createSim(RAPIER, place);
       if (place === 'track') sim.setRaces(hud.races());
+      handOut();
       view.load(sim);
       hud.enter(sim);
       if (window.game) window.game.sim = sim;
@@ -93,19 +100,20 @@ async function boot() {
   $('exit').onclick = $('leave').onclick = exit;
   go.onclick = () => { goTo('track'); show('driving'); };
   $('joystick').onclick = () => { show('pairing'); remote.open(); };
-  // Your car, remembered on this device.
-  const CAR_KEY = 'neon-drift-car';
-  let mine = 0;
-  try { mine = Math.max(0, CARS.findIndex((c) => c.id === localStorage.getItem(CAR_KEY))); } catch { /* private browsing */ }
-  const pickCar = (next) => {
-    mine = (next + CARS.length) % CARS.length;
+  const nameCar = () => {
     $('car').textContent = CARS[mine].name;
     $('car').setAttribute('aria-label', `Your car: ${CARS[mine].name}. Next car`);
-    view.dress(CARS[mine].id);
-    try { localStorage.setItem(CAR_KEY, CARS[mine].id); } catch { /* private browsing */ }
   };
-  $('car').onclick = $('nextCar').onclick = () => { pickCar(mine + 1); tellPhone(); };
-  $('lastCar').onclick = () => { pickCar(mine - 1); tellPhone(); };
+  const changeCar = (by) => {
+    mine = (mine + by + CARS.length) % CARS.length;
+    kept.set(CAR_KEY, CARS[mine].id);
+    nameCar();
+    handOut();
+    view.dress();
+    tellPhone();
+  };
+  $('car').onclick = $('nextCar').onclick = () => changeCar(1);
+  $('lastCar').onclick = () => changeCar(-1);
   $('unpair').onclick = () => show('start');
   $('free').onclick = () => { goTo('arena'); show('driving'); };
   // Switching app, locking the phone or taking a call pauses the game.
@@ -116,13 +124,8 @@ async function boot() {
 
   const idle = { steer: 0, throttle: 0, brake: 0 };
 
-  const frame = (time) => {
-    const real = last ? (time - last) / 1000 : 0;
-    last = time;
-    const moving = state === 'driving' || state === 'finished';
-    const dt = moving ? Math.min(real, 0.05) : 0;
-    const drive = state === 'driving' ? input.read(dt) : idle;
-
+  // Run the game in small, equal steps, however fast the screen is.
+  const advance = (drive, dt) => {
     left += dt;
     quiet -= dt;
     while (left >= STEP) {
@@ -130,27 +133,41 @@ async function boot() {
       sim.step(drive);
       now = poses();
       left -= STEP;
-      if (sim.bump > 1.2) {
-        view.jolt(sim.bump);
-        if (sim.bump > 3 && quiet <= 0) { sound.bump(sim.bump); view.burst(now[0].x, now[0].z); quiet = 0.3; }
-      }
+      if (sim.bump > 1.2) view.jolt(sim.bump);
+      if (sim.bump > 3 && quiet <= 0) { sound.bump(sim.bump); view.burst(now[0].x, now[0].z); quiet = 0.3; }
     }
+  };
+
+  // Show and sound what just happened in the game.
+  const react = () => {
     for (const event of sim.news.splice(0)) {
-      const { kind, x, z, racer, item } = event;
+      const { kind, x, z, racer, item } = event, you = racer === sim.racers[0];
       sound.hear(event, sim);
       if (kind === 'hit') {
         view.burst(x, z);
-        if (racer === sim.racers[0]) { view.jolt(8); hud.hurt(); }
+        if (you) { view.jolt(8); hud.hurt(); }
       } else if (kind === 'spark' || kind === 'burst' || kind === 'block') view.spark(x, z);
       else if (kind === 'use' && item === 'emp') view.wave(x, z);
-      else if (kind === 'jam' && racer === sim.racers[0]) hud.hurt();
+      else if (kind === 'jam' && you) hud.hurt();
     }
-    // Draw between the last two steps, so the motion is smooth at any screen refresh rate.
-    const t = left / STEP;
-    view.draw(now.map((b, i) => {
-      const a = prev[i], turn = Math.atan2(Math.sin(b.heading - a.heading), Math.cos(b.heading - a.heading));
-      return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, heading: a.heading + turn * t };
-    }), drive.brake > 0, dt);
+  };
+
+  // Where everyone is between the last two steps, so the motion is smooth at any screen refresh rate.
+  const between = (t) => now.map((b, i) => {
+    const a = prev[i];
+    return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, heading: a.heading + turnTo(a.heading, b.heading) * t };
+  });
+
+  const frame = (time) => {
+    const real = last ? (time - last) / 1000 : 0;
+    last = time;
+    const moving = state === 'driving' || state === 'finished';
+    const dt = moving ? Math.min(real, 0.05) : 0;
+    const drive = state === 'driving' ? input.read(dt) : idle;
+
+    advance(drive, dt);
+    react();
+    view.draw(between(left / STEP), drive.brake > 0, dt);
     sound.update(sim, moving, drive.throttle);
     if (moving) view.pace(real);
 
@@ -169,7 +186,7 @@ async function boot() {
   };
 
   goTo('track');
-  pickCar(mine);
+  nameCar();
   view.show(true);
   hud.showBest();
   requestAnimationFrame(frame);
@@ -179,7 +196,7 @@ async function boot() {
   // A phone is too small to be the big screen for another phone.
   $('joystick').hidden = Math.min(screen.width, screen.height) < 500;
   go.focus({ preventScroll: true });
-  try { delete sessionStorage.refreshed; } catch { /* private browsing */ }
+  tab.remove('refreshed'); // see startFailed in index.html
   window.game = { sim, view, remote }; // handy for tuning from the browser console
 }
 

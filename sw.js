@@ -5,8 +5,10 @@ const VERSION = 'v3';
 const CACHE = `neon-drift-arena-${VERSION}`;
 const FILES = [
   './', 'style.css', 'manifest.webmanifest',
-  'src/main.js', 'src/sim.js', 'src/car.js', 'src/arena.js', 'src/track.js', 'src/driver.js', 'src/weapons.js', 'src/cars.js', 'src/sound.js', 'src/powerups.js', 'src/hud.js', 'src/remote.js', 'src/link.js', 'src/awake.js',
-  'joystick/', 'joystick/phone.js', 'src/view.js', 'src/input.js',
+  'src/main.js', 'src/sim.js', 'src/car.js', 'src/arena.js', 'src/track.js', 'src/driver.js', 'src/weapons.js', 'src/powerups.js',
+  'src/view.js', 'src/scenery.js', 'src/effects.js', 'src/cars.js', 'src/vehicles.js', 'src/paint.js',
+  'src/hud.js', 'src/input.js', 'src/remote.js', 'src/link.js', 'src/awake.js', 'src/sound.js', 'src/math.js', 'src/page.js',
+  'joystick/', 'joystick/phone.js',
   'vendor/three.module.js', 'vendor/three.core.js', 'vendor/rapier.mjs', 'vendor/peerjs.min.js', 'vendor/qrcode.js',
   'icons/icon-192.png', 'icons/icon-512.png',
 ];
