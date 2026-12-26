@@ -3,6 +3,7 @@ import { createCar, stepCar, placeCar, readHeading } from './car.js';
 import { buildArena, START } from './arena.js';
 import { buildTrack, grid, TRACK } from './track.js';
 import { createWeapons, armed } from './weapons.js';
+import { createPowerups } from './powerups.js';
 import { createDriver, DRIVERS, LEVEL, clampLevel, levelOf } from './driver.js';
 
 export const STEP = 1 / 120;
@@ -11,7 +12,7 @@ const COUNTDOWN = 3;
 const STANDING_START = 3; // seconds the first lap loses getting up to speed
 
 // place: 'arena' is free driving on your own, 'track' is a race against the computer drivers.
-export function createSim(RAPIER, place = 'arena') {
+export function createSim(RAPIER, place = 'arena', random = Math.random) {
   const world = new RAPIER.World({ x: 0, y: -14, z: 0 }); // a little heavy, so things land with a thud
   world.timestep = STEP;
   const racing = place === 'track';
@@ -30,10 +31,12 @@ export function createSim(RAPIER, place = 'arena') {
 
   // Things that happened since the last time someone looked, for the drawing: shots, hits and sparks.
   const news = [];
-  const weapons = createWeapons({ place, racers, things: ground.things }, (kind, what) => { if (news.length < 60) news.push({ kind, ...what }); });
+  const hear = (kind, what) => { if (news.length < 60) news.push({ ...what, kind }); };
+  const weapons = createWeapons({ place, racers, things: ground.things }, hear);
+  const power = createPowerups({ place, racers, things: ground.things, weapons, random }, hear);
 
   const sim = {
-    news, shots: weapons.shots,
+    news, shots: weapons.shots, pickups: power.pickups, missiles: power.missiles, slicks: power.slicks,
     place, world, car, racers, things: ground.things,
     driftTime: 0, lastDrift: 0, bestDrift: 0,
     bump: 0,         // size of the knock in the latest step, as a change of speed in m/s
@@ -49,8 +52,12 @@ export function createSim(RAPIER, place = 'arena') {
         let use = input;
         if (waiting) use = { steer: 0, throttle: 0, brake: 0 };
         else if (i || r.finish) use = r.driver.drive(r, racers.filter((o) => o !== r), STEP, r.finish ? 0.6 : pace(r));
+        const { jam } = r.gear;
+        if (jam) use = { ...use, steer: Math.max(-1, Math.min(1, use.steer * 0.6 + Math.sin(jam * 11) * 0.45)) }; // scrambled
         stepCar(r.car, use, STEP);
-        if (!waiting) weapons.use(r, use, STEP);
+        if (waiting) return;
+        weapons.use(r, use, STEP);
+        power.use(r, use, STEP);
       });
       const before = racers.map((r) => r.car.body.linvel());
       world.step();
@@ -63,6 +70,8 @@ export function createSim(RAPIER, place = 'arena') {
       });
 
       weapons.move(STEP);
+      const flying = power.missiles.length;
+      power.move(STEP);
 
       const slideNow = Math.abs(car.slip) > 0.17 && Math.hypot(car.vx, car.vz) > 7;
       if (slideNow) sim.driftTime += STEP;
@@ -73,7 +82,7 @@ export function createSim(RAPIER, place = 'arena') {
       }
       if (sim.bump > 3) sim.driftTime = 0; // a crash is not a drift
       // Resting things fall asleep to save work. Wake them after a knock, or a stack could hang in the air.
-      if (knock > 0.2 || weapons.shots.length < firing) for (const { body: thing } of sim.things) thing.wakeUp();
+      if (knock > 0.2 || weapons.shots.length < firing || power.missiles.length < flying) for (const { body: thing } of sim.things) thing.wakeUp();
       if (racing) follow();
     },
 
@@ -94,6 +103,7 @@ export function createSim(RAPIER, place = 'arena') {
         }
       }
       weapons.clear();
+      power.clear();
       news.length = 0;
       sim.driftTime = sim.wrongWay = 0;
       sim.clock = racing ? -COUNTDOWN : 0;

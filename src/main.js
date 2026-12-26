@@ -77,7 +77,7 @@ async function boot() {
   });
   const input = createInput({
     remote,
-    stick: $('stick'), pads: { brake: $('brake'), boost: $('boost'), fire: $('fire') }, touchLayer: $('touch'), onCamera: changeCamera, onReset: restart,
+    stick: $('stick'), pads: { brake: $('brake'), boost: $('boost'), fire: $('fire'), use: $('use') }, touchLayer: $('touch'), onCamera: changeCamera, onReset: restart,
     onPause: () => (state === 'paused' ? show('driving') : pause()),
   });
   onPress($('camera'), changeCamera);
@@ -116,11 +116,13 @@ async function boot() {
         if (sim.bump > 3 && quiet <= 0) { view.burst(now[0].x, now[0].z); quiet = 0.3; }
       }
     }
-    for (const { kind, x, z, racer } of sim.news.splice(0)) {
+    for (const { kind, x, z, racer, item } of sim.news.splice(0)) {
       if (kind === 'hit') {
         view.burst(x, z);
         if (racer === sim.racers[0]) { view.jolt(8); hud.hurt(); }
-      } else if (kind === 'spark' || kind === 'burst') view.spark(x, z);
+      } else if (kind === 'spark' || kind === 'burst' || kind === 'block') view.spark(x, z);
+      else if (kind === 'use' && item === 'emp') view.wave(x, z);
+      else if (kind === 'jam' && racer === sim.racers[0]) hud.hurt();
     }
     // Draw between the last two steps, so the motion is smooth at any screen refresh rate.
     const t = left / STEP;
@@ -130,7 +132,10 @@ async function boot() {
     }), drive.brake > 0, dt);
     if (moving) view.pace(real);
 
-    if (state === 'driving') hud.draw(sim);
+    if (state === 'driving') {
+      hud.draw(sim);
+      remote.hold(hud.held(sim.racers[0].gear.item, remote.on ? '' : 'E'));
+    }
     if (state === 'finished') hud.results(sim);
     // Let the finish sink in for a moment before the results cover it.
     if (state === 'driving' && sim.racers[0].finish && (after += dt) > 1.2) {

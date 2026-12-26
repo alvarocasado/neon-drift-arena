@@ -1,6 +1,7 @@
 // Text and map on top of the race. Nothing here changes the game.
 import { TRACK } from './track.js';
 import { LAPS } from './sim.js';
+import { ITEMS } from './powerups.js';
 
 const $ = (id) => document.getElementById(id);
 const PLACES = ['1st', '2nd', '3rd', '4th'];
@@ -42,7 +43,22 @@ export function createHud() {
     }
   };
 
+  // What to say in the middle about things happening to you.
+  const trouble = (sim) => {
+    const you = sim.racers[0];
+    return you.gear.jam ? 'Scrambled' : sim.missiles.some((m) => m.by !== you && m.aim === you.car.body) ? 'Missile behind you' : '';
+  };
+
   return {
+    // The power-up you hold. key is the key that uses it, when there is a keyboard.
+    held(item, key) {
+      const name = ITEMS[item]?.name ?? '';
+      write('held', name && key ? `${name}, press ${key}` : name);
+      write('use', name || 'Item');
+      $('use').classList.toggle('empty', !name);
+      return name;
+    },
+
     enter(sim) {
       $('race').hidden = $('map').hidden = sim.place !== 'track';
       write('call', '');
@@ -61,7 +77,7 @@ export function createHud() {
       write('clock', time(Math.max(0, sim.clock)));
       const { clock } = sim, you = sim.racers[0], lost = sim.wrongWay > 1;
       const last = you.laps === LAPS - 1 && clock - you.lapStart < 2;
-      write('call', clock < 0 ? String(Math.ceil(-clock)) : clock < 1 ? 'Go' : lost ? 'Wrong way' : last ? 'Last lap' : '');
+      write('call', clock < 0 ? String(Math.ceil(-clock)) : clock < 1 ? 'Go' : lost ? 'Wrong way' : trouble(sim) || (last ? 'Last lap' : ''));
       $('call').classList.toggle('small', clock >= 1);
       drawMap(sim);
     },

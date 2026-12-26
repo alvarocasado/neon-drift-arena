@@ -24,7 +24,7 @@ export const GUN = {
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-export const armed = () => ({ boost: 0.5, boosting: false, reload: 0, safe: 0, mercy: 0, spent: false });
+export const armed = () => ({ boost: 0.5, boosting: false, reload: 0, safe: 0, mercy: 0, spent: false, item: null, held: 0, pressed: false, nitro: 0, shield: false, jam: 0, slide: 0 });
 
 export function createWeapons({ place, racers, things }, hear) {
   const shots = [];
@@ -45,30 +45,42 @@ export function createWeapons({ place, racers, things }, hear) {
     return { d: Math.hypot(dx - ux * t, dz - uz * t), right: dx * -uz + dz * ux };
   };
 
-  function hitCar(r, s, right) {
-    const { body } = r.car, v = body.linvel(), size = Math.hypot(s.vx, s.vz), ux = s.vx / size, uz = s.vz / size;
+  // A shield takes the hit instead, and breaks.
+  function blocked(r) {
+    if (!r.gear.shield) return false;
+    const p = r.car.body.translation();
+    r.gear.shield = false;
+    r.gear.safe = 0.8;
+    hear('block', { x: p.x, z: p.z, racer: r });
+    return true;
+  }
+
+  // ux, uz: the way the shot was going. right: how far to its right the middle of the car was.
+  function hit(r, { by, ux, uz, right, slow = GUN.slow, shove = GUN.shove }) {
+    if (r.gear.safe || blocked(r)) return;
+    const { body } = r.car, v = body.linvel(), p = body.translation();
     // Shove it to the side it was already on, so a clipped car is pushed clear and not into the shot.
     const way = right >= 0 ? 1 : -1;
-    body.setLinvel({ x: v.x * GUN.slow - uz * way * GUN.shove, y: v.y, z: v.z * GUN.slow + ux * way * GUN.shove }, true);
+    body.setLinvel({ x: v.x * slow - uz * way * shove, y: v.y, z: v.z * slow + ux * way * shove }, true);
     r.gear.safe = GUN.safe;
     r.gear.mercy = GUN.mercy;
     r.gear.boosting = false;
-    hear('hit', { x: r.car.body.translation().x, z: r.car.body.translation().z, racer: r, by: s.by });
+    hear('hit', { x: p.x, z: p.z, racer: r, by });
   }
 
   // A shot into a stack throws everything near it, so the whole thing scatters.
-  function blast(s) {
-    const v = Math.hypot(s.vx, s.vz);
+  function blast(s, power = 1) {
+    const reach = GUN.blast * power;
     for (const { body } of things) {
       const p = body.translation(), dx = p.x - s.x, dz = p.z - s.z, d = Math.hypot(dx, dz, p.y - 0.7);
-      if (d > GUN.blast) continue;
-      const m = Math.min(60, body.mass()) * 11 * (1 - d / GUN.blast / 1.5);
-      body.applyImpulse({ x: (dx / (d + 1) + s.vx / v * 0.6) * m, y: m * 0.6, z: (dz / (d + 1) + s.vz / v * 0.6) * m }, true);
+      if (d > reach) continue;
+      const m = Math.min(60, body.mass()) * 11 * power * (1 - d / reach / 1.5);
+      body.applyImpulse({ x: (dx / (d + 1) + s.ux * 0.6) * m, y: m * 0.6, z: (dz / (d + 1) + s.uz * 0.6) * m }, true);
     }
   }
 
   return {
-    shots,
+    shots, hit, blocked, blast,
     clear() { shots.length = 0; },
 
     // Before the physics step: boost pushes the car, the trigger adds a shot.
@@ -80,7 +92,7 @@ export function createWeapons({ place, racers, things }, hear) {
 
       // An empty meter needs a new press, so holding the button doesn't make it stutter.
       if (!input.boost) gear.spent = false;
-      gear.boosting = Boolean(input.boost && !input.brake && !gear.spent && gear.boost > 0 && car.speed > 1);
+      gear.boosting = Boolean(input.boost && !gear.jam && !input.brake && !gear.spent && gear.boost > 0 && car.speed > 1);
       if (gear.boosting) {
         gear.boost = Math.max(0, gear.boost - dt / BOOST.lasts);
         if (!gear.boost) gear.spent = true;
@@ -92,11 +104,11 @@ export function createWeapons({ place, racers, things }, hear) {
         gear.boost = Math.min(1, gear.boost + (dt / BOOST.refill) * (car.drift ? BOOST.drift : 1));
       }
 
-      if (input.fire && !gear.reload) {
+      if (input.fire && !gear.jam && !gear.reload) {
         gear.reload = GUN.reload;
         const p = car.body.translation(), fx = Math.sin(car.heading), fz = Math.cos(car.heading);
         const v = GUN.speed + Math.max(0, car.speed);
-        shots.push({ x: p.x + fx * 2.6, z: p.z + fz * 2.6, vx: fx * v, vz: fz * v, life: GUN.life, by: r, color: r.color, at: r.at && { ...r.at } });
+        shots.push({ x: p.x + fx * 2.6, z: p.z + fz * 2.6, vx: fx * v, vz: fz * v, ux: fx, uz: fz, life: GUN.life, by: r, color: r.color, at: r.at && { ...r.at } });
         hear('shot', { racer: r });
       }
     },
@@ -115,7 +127,7 @@ export function createWeapons({ place, racers, things }, hear) {
           const { d, right } = miss(s, r.car.body.translation(), dt);
           if (d > GUN.reach) continue;
           gone = true;
-          if (r.gear.safe) hear('spark', s); else hitCar(r, s, right);
+          if (r.gear.safe) hear('spark', s); else hit(r, { ...s, right });
           break;
         }
         for (const { body } of gone ? [] : things) {

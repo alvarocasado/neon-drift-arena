@@ -53,6 +53,7 @@ addEventListener('error', (event) => {
   <div id="call" aria-live="polite"></div>
   <canvas id="map" hidden aria-hidden="true"></canvas>
   <div id="drift" aria-live="off"><b id="driftNow"></b><span id="driftBest"></span></div>
+  <div id="held"></div>
   <div id="tools">
     <button id="camera" type="button">Top view</button>
     <button id="pause" type="button">Pause</button>
@@ -62,6 +63,7 @@ addEventListener('error', (event) => {
 <div id="touch" hidden>
   <div id="stick"><i></i><b></b></div>
   <button id="boost" class="pad" type="button">Boost</button>
+  <button id="use" class="pad empty" type="button">Item</button>
   <button id="fire" class="pad" type="button">Fire</button>
   <button id="brake" class="pad" type="button">Brake</button>
 </div>
@@ -100,8 +102,8 @@ addEventListener('error', (event) => {
   <div>
     <h1>Neon Drift Arena</h1>
     <p>Three laps against three drivers. Or take the arena to yourself and practise your slides.</p>
-    <p class="how forTouch">Slide your left thumb to steer. The car drives itself forward. Hold Brake while you turn to start a drift, let go, and keep steering into it to hold the slide. Drifting fills your boost faster.</p>
-    <p class="how forKeys">Drive with the arrow keys or WASD. Tap brake while you turn to start a drift, then keep steering into it to hold the slide. Space fires and Shift boosts. Drifting fills your boost faster. C changes the view, Esc pauses, R restarts.</p>
+    <p class="how forTouch">Slide your left thumb to steer. The car drives itself forward. Hold Brake while you turn to start a drift, let go, and keep steering into it to hold the slide. Drifting fills your boost faster. Drive over a glowing sign to pick up a power-up, then tap its button.</p>
+    <p class="how forKeys">Drive with the arrow keys or WASD. Tap brake while you turn to start a drift, then keep steering into it to hold the slide. Space fires and Shift boosts. Drifting fills your boost faster. Drive over a glowing sign to pick up a power-up, and press E to use it. C changes the view, Esc pauses, R restarts.</p>
     <button id="go" class="main" type="button" disabled>Loading</button>
     <button id="free" type="button" hidden>Free drive</button>
     <button id="joystick" type="button" hidden>Use phone as joystick</button>

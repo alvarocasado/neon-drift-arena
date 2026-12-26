@@ -1,6 +1,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { ARENA, PILLARS, KINDS, walls } from './arena.js';
 import { CAR } from './car.js';
+import { ITEMS, POWER } from './powerups.js';
 import { TRACK, ROAD, WALL_HEIGHT } from './track.js';
 
 const NIGHT = '#05080f', CYAN = '#28f0e0', HOT = '#ff3d7f';
@@ -262,6 +263,16 @@ function buildCar(scene, dot, neon) {
   flames.visible = false;
   car.add(flames);
 
+  const shield = new THREE.Mesh(new THREE.SphereGeometry(2.7, 24, 12), new THREE.MeshBasicMaterial({ color: CYAN, transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending }));
+  const edge = new THREE.Mesh(new THREE.RingGeometry(2.62, 2.8, 48), new THREE.MeshBasicMaterial({ color: CYAN, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide }));
+  edge.rotation.x = -Math.PI / 2;
+  edge.position.y = 0.1;
+  shield.scale.y = 0.7;
+  const bubble = new THREE.Group();
+  bubble.add(shield, edge);
+  bubble.visible = false;
+  car.add(bubble);
+
   const tyre = new THREE.CylinderGeometry(0.36, 0.36, 0.3, 18).rotateZ(Math.PI / 2);
   const hub = new THREE.CylinderGeometry(0.2, 0.2, 0.32, 6).rotateZ(Math.PI / 2);
   const wheels = [];
@@ -275,7 +286,7 @@ function buildCar(scene, dot, neon) {
     wheels.push({ w, roll, front: z > 0 });
   }
   scene.add(car);
-  return { car, shell, wheels, tail, flames };
+  return { car, shell, wheels, tail, flames, bubble };
 }
 
 // Shots are long glowing boxes, a fixed number of them, moved to wherever shots are.
@@ -301,6 +312,127 @@ function buildShots(scene) {
       part.instanceMatrix.needsUpdate = true;
       if (part.instanceColor) part.instanceColor.needsUpdate = true;
     }
+  };
+}
+
+// A sign for each power-up: a glowing ring with a simple picture in it.
+const SIGNS = {
+  nitro(g) { for (const x of [38, 62]) { g.moveTo(x, 40); g.lineTo(x + 24, 64); g.lineTo(x, 88); } },
+  shield(g) { g.moveTo(64, 34); g.lineTo(90, 44); g.quadraticCurveTo(90, 80, 64, 96); g.quadraticCurveTo(38, 80, 38, 44); g.closePath(); },
+  missile(g) { g.moveTo(40, 88); g.lineTo(84, 44); g.moveTo(58, 42); g.lineTo(86, 42); g.lineTo(86, 70); },
+  oil(g) { g.moveTo(64, 32); g.quadraticCurveTo(92, 66, 86, 80); g.arc(64, 78, 22, 0.1, Math.PI - 0.1); g.quadraticCurveTo(36, 66, 64, 32); },
+  emp(g) { g.moveTo(72, 32); g.lineTo(46, 70); g.lineTo(66, 70); g.lineTo(56, 98); g.lineTo(84, 58); g.lineTo(63, 58); g.closePath(); },
+};
+const sign = (kind) => picture(128, 128, (g) => {
+  const { color } = ITEMS[kind];
+  g.beginPath();
+  g.arc(64, 64, 54, 0, 7);
+  g.fillStyle = '#05080fd0';
+  g.fill();
+  g.strokeStyle = color;
+  for (const [width, alpha] of [[16, 0.2], [6, 1]]) { g.globalAlpha = alpha; g.lineWidth = width; g.stroke(); }
+  g.beginPath();
+  g.lineJoin = g.lineCap = 'round';
+  g.strokeStyle = '#ffffff';
+  g.lineWidth = 9;
+  SIGNS[kind](g);
+  g.stroke();
+});
+
+let faces; // drawn once and used in both places
+
+// Pick-ups, missiles, oil and shock waves.
+function buildPowerups(stage, sim, smoke, dot) {
+  faces ??= Object.fromEntries(Object.keys(ITEMS).map((kind) => [kind, sign(kind)]));
+  const signs = sim.pickups.map((p) => {
+    const icon = new THREE.Sprite(new THREE.SpriteMaterial({ map: faces[p.kind], transparent: true, depthWrite: false }));
+    icon.position.set(p.x, 1.5, p.z);
+    const pool = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 4.4), new THREE.MeshBasicMaterial({ map: dot, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending }));
+    pool.rotation.x = -Math.PI / 2;
+    pool.position.set(p.x, 0.05, p.z);
+    stage.add(icon, pool);
+    return { icon, pool };
+  });
+
+  const rockets = Array.from({ length: 6 }, () => {
+    const rocket = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 1.3, 10).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#eafcff' }));
+    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.7, 10).rotateX(Math.PI / 2).translate(0, 0, 1), new THREE.MeshBasicMaterial({ color: ITEMS.missile.color }));
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot, color: ITEMS.missile.color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    glow.scale.setScalar(3);
+    glow.position.z = -0.8;
+    rocket.add(body, nose, glow);
+    stage.add(rocket);
+    return rocket;
+  });
+
+  const puddle = picture(128, 128, (g) => {
+    g.beginPath();
+    for (let a = 0; a <= 64; a++) {
+      const t = (a / 64) * Math.PI * 2, r = 47 + Math.sin(t * 3 + 1) * 6 + Math.sin(t * 5) * 4;
+      g.lineTo(64 + Math.cos(t) * r, 64 + Math.sin(t) * r);
+    }
+    g.closePath();
+    g.fillStyle = '#1d1233f0';
+    g.fill();
+    g.strokeStyle = ITEMS.oil.color;
+    for (const [width, alpha] of [[14, 0.25], [5, 1]]) { g.globalAlpha = alpha; g.lineWidth = width; g.stroke(); }
+  });
+  const slicks = Array.from({ length: POWER.oil.most }, (_, i) => {
+    const slick = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.MeshBasicMaterial({ map: puddle, transparent: true, depthWrite: false }));
+    slick.rotation.set(-Math.PI / 2, 0, i * 1.7);
+    stage.add(slick);
+    return slick;
+  });
+
+  const waves = Array.from({ length: 4 }, () => {
+    const wave = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1.6, 48, 1, true), new THREE.MeshBasicMaterial({ color: ITEMS.emp.color, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+    wave.visible = false;
+    stage.add(wave);
+    return { wave, age: 9 };
+  });
+
+  let time = 0;
+  return {
+    wave(x, z) {
+      const next = waves.reduce((a, b) => (b.age > a.age ? b : a));
+      next.age = 0;
+      next.wave.position.set(x, 0.8, z);
+    },
+    clear() { for (const w of waves) w.age = 9; },
+    move(dt) {
+      time += dt;
+      sim.pickups.forEach((p, i) => {
+        const { icon, pool } = signs[i];
+        icon.visible = pool.visible = p.gone <= 0;
+        icon.material.map = faces[p.kind];
+        pool.material.color.set(ITEMS[p.kind].color);
+        icon.scale.setScalar(2.1);
+        icon.position.y = 1.5 + (calm ? 0 : Math.sin(time * 3 + i) * 0.18);
+      });
+      rockets.forEach((rocket, i) => {
+        const m = sim.missiles[i];
+        rocket.visible = Boolean(m);
+        if (!m) return;
+        rocket.position.set(m.x, 0.8, m.z);
+        rocket.rotation.y = m.heading;
+        if (Math.random() < dt * 40) smoke.puff(m.x - Math.sin(m.heading), 0.8, m.z - Math.cos(m.heading), 0.6);
+      });
+      slicks.forEach((slick, i) => {
+        const s = sim.slicks[i];
+        slick.visible = Boolean(s);
+        if (!s) return;
+        slick.position.set(s.x, 0.03 + i * 0.001, s.z);
+        slick.scale.setScalar(Math.min(1, 0.3 + s.age * 3));
+        slick.material.opacity = Math.min(1, s.life / 2);
+      });
+      for (const w of waves) {
+        w.age += dt;
+        const t = w.age / 0.55;
+        w.wave.visible = t < 1;
+        if (t < 1) { w.wave.scale.set(2 + t * POWER.emp.reach, 1, 2 + t * POWER.emp.reach); w.wave.material.opacity = 0.7 * (1 - t); }
+      }
+    },
   };
 }
 
@@ -387,7 +519,7 @@ export function createView(canvas) {
   const marks = buildMarks(scene);
   const smoke = buildSmoke(scene, dot);
   const moveShots = buildShots(scene);
-  let sim, stage, models = [], moveThings;
+  let sim, stage, models = [], moveThings, powerups;
 
   const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 320);
   let mode = 'chase', camYaw = 0, blend = 0, shake = 0, wide = 0;
@@ -433,7 +565,8 @@ export function createView(canvas) {
     jolt(size) { if (!calm) shake = Math.min(0.7, shake + size * 0.05); },
     burst(x, z) { for (let i = 0; i < 10; i++) smoke.puff(x, 0.8, z, 4); },
     spark(x, z) { for (let i = 0; i < 4; i++) smoke.puff(x, 0.8, z, 2.5); },
-    restart() { camYaw = sim.car.heading; marks.clear(); },
+    wave(x, z) { powerups.wave(x, z); },
+    restart() { camYaw = sim.car.heading; marks.clear(); powerups.clear(); },
 
     // Clear the last place and build this one.
     load(next) {
@@ -450,6 +583,7 @@ export function createView(canvas) {
       if (sim.place === 'track') buildRoad(stage);
       else buildWalls(stage);
       moveThings = buildThings(stage, sim.things);
+      powerups = buildPowerups(stage, sim, smoke, dot);
       models = sim.racers.map((r) => buildCar(stage, dot, r.color));
       this.restart();
     },
@@ -459,14 +593,18 @@ export function createView(canvas) {
       const pose = poses[0], { car } = sim;
       const speed = Math.hypot(car.vx, car.vz);
       models.forEach((model, n) => moveCar(model, sim.racers[n].car, poses[n], n, n ? sim.racers[n].car.pull < -3 : braking, dt));
-      models.forEach(({ flames, car: body }, n) => {
+      models.forEach(({ flames, bubble, car: body }, n) => {
         const { gear } = sim.racers[n];
-        flames.visible = gear.boosting;
-        if (gear.boosting) flames.scale.set(1, 1, 0.75 + Math.random() * 0.5);
+        flames.visible = gear.boosting || gear.nitro > 0;
+        const size = gear.nitro ? 1.2 : 1;
+        if (flames.visible) flames.scale.set(size, size, size * (0.75 + Math.random() * 0.5));
+        bubble.visible = gear.shield;
+        if (gear.jam && Math.random() < dt * 30) smoke.puff(poses[n].x, 1, poses[n].z, 2);
         // Blink while nothing can hit this car
         body.visible = !gear.safe || calm || Math.floor(gear.safe * 12) % 3 > 0;
       });
       moveShots(sim.shots);
+      powerups.move(dt);
       smoke.move(dt);
       moveThings();
 

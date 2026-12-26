@@ -111,6 +111,21 @@ export function createDriver({ corner, lane, share = 1 }) {
       for (let k = 0; k * gap < speed * 1.6 + 12; k++) clear = Math.min(clear, plan[(at.index + k) % count]);
       me.boost = clear * pace > speed + 5 && limit === Infinity && gear.boost > (me.boost ? 0 : 0.6);
 
+      const use = gear.item && gear.held > 0.8 && !gear.jam && good(gear.item);
+      function good(item) {
+        const near = others.map((o) => {
+          const q = o.car.body.translation(), ex = q.x - p.x, ez = q.z - p.z;
+          return { o, front: ex * fx + ez * fz, d: Math.hypot(ex, ez), gap: o.total - racer.total };
+        }).filter(({ o }) => !o.finish);
+        if (item === 'shield') return !gear.shield;
+        if (item === 'nitro') return clear * pace > speed + 6 && limit === Infinity;
+        if (item === 'oil') return near.some(({ front, d }) => front < -5 && d < 22);
+        if (item === 'emp') return near.some(({ o, d }) => d < 16 && !o.gear.mercy);
+        // A missile goes to the next car ahead, so look at that one.
+        const next = near.filter(({ gap }) => gap > 0).sort((a, b) => a.gap - b.gap)[0];
+        return Boolean(next && next.gap > 10 && next.gap < 90 && !next.o.gear.mercy);
+      }
+
       const top = Math.min(plan[(at.index + 1) % count] * pace, limit, Math.abs(off) > 1.4 ? 8 : Infinity);
       const over = speed - top;
       return {
@@ -119,6 +134,7 @@ export function createDriver({ corner, lane, share = 1 }) {
         brake: over > 1 ? clamp(over * 0.25, 0.2, 1) : 0,
         boost: me.boost && over < 0,
         fire,
+        use,
       };
     },
   };
