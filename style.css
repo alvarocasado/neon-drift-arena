@@ -48,10 +48,10 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 #call.small { font-size: 34px; color: var(--hot); }
 #call.small.good { color: var(--cyan); }
 #map { position: absolute; right: var(--right); top: calc(var(--top) + 54px); width: 118px; height: 88px; border-radius: 12px; background: #05080f90; }
-#pair p { margin: 0; font-size: 15px; }
+#pair p, #party p, #hold p { margin: 0; font-size: 15px; }
 #pair b { letter-spacing: .12em; }
-#qr { width: min(240px, 38vh); aspect-ratio: 1; margin: 0 auto; border-radius: 12px; background: #fff; overflow: hidden; }
-#qr svg { display: block; width: 100%; height: 100%; }
+#qr, #partyQr { width: min(240px, 38vh); aspect-ratio: 1; margin: 0 auto; border-radius: 12px; background: #fff; overflow: hidden; }
+#qr svg, #partyQr svg { display: block; width: 100%; height: 100%; }
 #order { margin: 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
 #order li { display: flex; gap: 12px; padding: 7px 4px; border-bottom: 1px solid #28f0e030; }
 #order li span:nth-child(2) { flex: 1; text-align: left; }
@@ -89,8 +89,8 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
   background: linear-gradient(#05080f00 0%, #05080fc8 60%);
 }
 .cover > div { max-width: 560px; }
-#menu, #results, #pair { align-items: center; justify-items: center; background: #05080fd0; }
-#menu > div, #results > div, #pair > div { display: grid; gap: 12px; width: min(300px, 100%); text-align: center; }
+#menu, #results, #pair, #party, #hold { align-items: center; justify-items: center; background: #05080fd0; }
+#menu > div, #results > div, #pair > div, #party > div, #hold > div { display: grid; gap: 12px; width: min(300px, 100%); text-align: center; }
 .cover button:not(.main) { min-height: 52px; border: 1.5px solid #28f0e080; border-radius: 12px; background: #05080fb0; font-size: 18px; }
 h2 { margin: 0 0 4px; font-size: 40px; line-height: 1; font-weight: 700; letter-spacing: -.02em; }
 h1 { margin: 0 0 8px; font-size: clamp(36px, 9vw, 60px); line-height: 1; font-weight: 700; letter-spacing: -.02em; }
@@ -133,8 +133,10 @@ h1 { margin: 0 0 8px; font-size: clamp(36px, 9vw, 60px); line-height: 1; font-we
 .arrow + .arrow { left: auto; right: calc(50% - 250px); }
 @media (pointer: coarse), (max-width: 540px) { .arrow { display: none; } } /* there you swipe */
 @media (prefers-reduced-motion: reduce) { .cards button { transition: none; } }
-#go, #choose, #drive { min-width: 190px; }
-#toHome, #undo, #joystick { margin-left: 10px; padding: 0 22px; min-height: 56px !important; }
+#go, #choose, #drive { min-width: 190px; margin: 5px; }
+#toHome, #undo, #joystick, #friends { margin: 5px; padding: 0 20px; min-height: 56px !important; }
+@media (max-width: 420px) { #go { min-width: 130px; } #friends { padding: 0 14px; } }
+.main:disabled { background: #28f0e030; color: var(--ink); }
 details { margin-top: 12px; font-size: 15px; }
 summary { cursor: pointer; padding: 6px 0; }
 a { color: var(--cyan); }
@@ -147,6 +149,11 @@ a { color: var(--cyan); }
   #map { top: var(--top); right: calc(var(--right) + 200px); }
   #touch { --pad: 80px; }
   #start h1 { font-size: 30px; margin-bottom: 6px; }
+  #party > div { grid-template-columns: auto 1fr; gap: 8px 22px; align-items: center; width: min(600px, 100%); }
+  #party > div > * { grid-column: 2; }
+  #party #partyQr { grid-area: 1 / 1 / span 6; width: min(240px, 60vh); }
+  #party h2 { font-size: 28px; }
+  #party button { min-height: 44px !important; }
   #start details { margin-top: 0 !important; }
   #start .carousel { margin-bottom: 8px; }
   h2 { font-size: 30px; }

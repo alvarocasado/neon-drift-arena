@@ -74,6 +74,14 @@ export function placeCar(car, { x, z, heading }) {
   Object.assign(car, { steer: 0, pull: 0, side: 0, speed: 0, slip: 0, sliding: 0, drift: 0, hard: 0, wet: 1, vx: 0, vz: 0, heading });
 }
 
+// Correct where a car is without disturbing how it drives.
+export function moveCar({ body }, { x, z, heading, vx, vz, spin }) {
+  body.setTranslation({ x, y: body.translation().y, z }, true);
+  body.setRotation(facing(heading), true);
+  body.setLinvel({ x: vx, y: 0, z: vz }, true);
+  body.setAngvel({ x: 0, y: spin, z: 0 }, true);
+}
+
 export function readHeading(body) {
   const q = body.rotation();
   return 2 * Math.atan2(q.y, q.w);
