@@ -7,7 +7,7 @@
 // maze: the drivers look for a way round the walls, and only shoot at what they can see.
 const cut = (x, z, corner) => [[x - corner, z], [x, z - corner], [x, corner - z], [x - corner, -z], [corner - x, -z], [-x, corner - z], [-x, z - corner], [corner - x, z]];
 const oval = (n, wide, long, from = 0) => Array.from({ length: n }, (_, i) => { const a = ((i + from) / n) * Math.PI * 2; return [Math.sin(a) * wide, Math.cos(a) * long]; });
-const inwards = ([x, z]) => [x, z, (Math.atan2(-x, -z) * 180) / Math.PI];
+export const inwards = ([x, z]) => [x, z, (Math.atan2(-x, -z) * 180) / Math.PI];
 const four = (x, z) => [[x, z], [-x, z], [x, -z], [-x, -z]];
 
 // A wall of crates to drive through, along z or along x

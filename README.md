@@ -4,11 +4,13 @@ A neon car game that runs in the browser on a phone, tablet or laptop.
 
 **Play:** https://alvarocasado.github.io/neon-drift-arena/
 
-Race three laps against three computer drivers, fight them in one of five arenas, or take the place to yourself in free drive.
+Race three laps against three computer drivers, fight them in one of five arenas, play car football, or take the place to yourself in free drive.
 
 In the arena everyone fights everyone for three minutes. Shots, missiles and ramming take health. An empty health bar is a knockout, the car is back three seconds later, and the most knockouts wins.
 
-The start screen has Race, Arena and Free drive. A race then asks for a map, and all three ask for a car. The maps are City Loop and three along Miami Beach at night. Ocean Sprint is fast, Palm Twist is full of bends, and Sunset Bridge crosses over itself. The game keeps your best times for each.
+Football is two against two in the stadium: you and a computer team mate against two computer drivers. Push the ball into the pink goal with your car, or fire at it. There are no power-ups. The most goals in three minutes wins, and after a draw the next goal does.
+
+The start screen has Race, Arena, Football and Free drive. A race then asks for a map, a fight for an arena, and all four ask for a car. The maps are City Loop and three along Miami Beach at night. Ocean Sprint is fast, Palm Twist is full of bends, and Sunset Bridge crosses over itself. The game keeps your best times for each.
 
 ## Controls
 
@@ -55,6 +57,9 @@ There is no build step. Serve the folder with any static server, for example `py
 - `src/stages.js`: how the Miami arenas look: the stadium, the port, the rooftop and the art deco street
 - `src/fight.js`: the rules of arena mode: health, ramming, knockouts and the clock. The numbers to tune are at the top.
 - `src/hunter.js`: the computer drivers in arena mode. How you did in earlier fights sets how good they are.
+- `src/football.js`: the pitch, the ball and the rules of car football. The numbers to tune are at the top.
+- `src/kicker.js`: the computer drivers in football, your team mate among them. How you did in earlier matches sets how good they are.
+- `src/ball.js`: how the ball, the goals and the arrow look
 - `src/maps.js`: the four maps. Each is a list of points the road runs through, with its pick-up spots, look and lap times.
 - `src/track.js`: turns a map into a road with walls, and tells where on it a car is. A bridge is only drawn high: the cars drive on flat ground, and those on it and under it can't touch.
 - `src/driver.js`: the computer drivers in a race. They follow a level set by your last five races, the newest counting most (your first race adjusts lap by lap). If a map or the car changes, measure the map's `laps` again (see below).

@@ -28,7 +28,8 @@ function buildGround(stage, { wide, long, outline, color }, draw) {
 }
 
 // The wall round an arena: a face lit from above, a bright line and a dark top. On the roof it is glass.
-function buildEdge(stage, { outline, walls, color }, glass) {
+// A football pitch has gaps in it for the goals, and glass on top that keeps the ball in.
+function buildEdge(stage, { outline, walls, color, goals, wide }, glass) {
   const HIGH = walls[0].h, n = outline.length;
   const out = outline.map(([x, z], i) => { // which way is outside at every corner
     const [ax, az] = outline[(i + n - 1) % n], [bx, bz] = outline[(i + 1) % n];
@@ -42,7 +43,7 @@ function buildEdge(stage, { outline, walls, color }, glass) {
     for (let i = 0; i <= n; i++) {
       const [x, z] = outline[i % n], [nx, nz] = out[i % n];
       for (const [k, [far, y]] of [from, to].entries()) { pos.push(x + nx * far, y, z + nz * far); uv.push(i, k); }
-      if (i < n) idx.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3);
+      if (i < n && !(goals && Math.abs(x) === wide && x === outline[(i + 1) % n][0] && z * outline[(i + 1) % n][1] < 0 && Math.abs(z) < 20)) idx.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -61,6 +62,7 @@ function buildEdge(stage, { outline, walls, color }, glass) {
   ribbon([0, 0], [0, HIGH], paint('#ffffff', { map: face, transparent: !!glass, depthWrite: !glass }));
   ribbon([0, HIGH], [0.3, HIGH], paint(color));
   if (glass) return;
+  if (goals) ribbon([0.3, HIGH], [0.3, 6], light(color, 0.07));
   ribbon([0.3, HIGH], [2.6, HIGH], paint('#12162a'));
   ribbon([2.6, HIGH], [2.6, 0], paint('#080b16'));
 }
@@ -77,10 +79,11 @@ const upright = ([x, z, hx, hz, high]) => ({ x, y: high / 2, z, scale: [hx * 2, 
 // Sky that stays around you
 const follows = (sky) => ({ x, z }) => { sky.position.x = x; sky.position.z = z; };
 
+// The field is the arena, or a football pitch. stands: where the stands go round, when that is not right behind the wall.
 function stadium(stage, arena) {
-  const { wide, long, color } = arena, place = placer(stage), rnd = dice(31);
+  const { color } = arena, { wide, long } = arena.stands ?? arena, place = placer(stage), rnd = dice(31);
   buildEdge(stage, arena);
-  stage.add(flat(560, 560, paint('#0b0a16'), 0, 0, 0));
+  stage.add(flat(560, 560, paint('#0b0a16'), 0, -0.1, 0)); // any closer and it shows through the field
   buildGround(stage, arena, (g) => {
     for (let i = -10; i < 10; i++) { // mown stripes
       g.fillStyle = i % 2 ? '#06261d' : '#083226';
@@ -96,8 +99,16 @@ function stadium(stage, arena) {
     g.strokeStyle = '#d6ffee';
     g.globalAlpha = 0.75;
     g.lineWidth = 0.45;
-    for (let x = -60; x <= 60; x += 20) { g.beginPath(); g.moveTo(x, -42); g.lineTo(x, 42); g.stroke(); }
-    g.strokeRect(-60, -42, 120, 84);
+    if (arena.goals) {
+      for (const side of [-1, 1]) for (const [deep, half] of [[20, 26], [8, 17]]) g.strokeRect(side > 0 ? arena.wide - deep : -arena.wide, -half, deep, half * 2);
+      g.beginPath();
+      g.moveTo(0, -arena.long);
+      g.lineTo(0, arena.long);
+      g.stroke();
+    } else {
+      for (let x = -60; x <= 60; x += 20) { g.beginPath(); g.moveTo(x, -42); g.lineTo(x, 42); g.stroke(); }
+      g.strokeRect(-60, -42, 120, 84);
+    }
     g.beginPath();
     g.arc(0, 0, 12, 0, 7);
     g.stroke();

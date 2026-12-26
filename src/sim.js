@@ -7,6 +7,8 @@ import { createPowerups } from './powerups.js';
 import { clamp } from './math.js';
 import { createFight, fresh, nextSkill, SKILL } from './fight.js';
 import { createHunter } from './hunter.js';
+import { BALL, START_SKILL, TEAMS, buildBall, createMatch, isPitch, mateSkill, pitchOf } from './football.js';
+import { createKicker } from './kicker.js';
 import { createDriver, DRIVERS, LEVEL, clampLevel, levelOf, levelFrom, remember, usable } from './driver.js';
 
 export const STEP = 1 / 120;
@@ -15,23 +17,26 @@ const COUNTDOWN = 3;
 const STANDING_START = 3; // seconds the first lap loses getting up to speed
 
 // place: 'arena' is free driving on your own. The id of an arena is a fight there, and the id of a map is a race there,
-// both against the computer drivers.
+// both against the computer drivers. 'pitch' is car football, with the first of them in your team.
 export function createSim(RAPIER, place = 'arena', random = Math.random) {
   const world = new RAPIER.World({ x: 0, y: -14, z: 0 }); // a little heavy, so things land with a thud
   world.timestep = STEP;
-  const fighting = isArena(place), racing = !fighting && place !== 'arena';
-  const track = racing ? trackOf(place) : null, arena = racing ? null : arenaOf(place);
+  const fighting = isArena(place), football = isPitch(place), racing = !fighting && !football && place !== 'arena';
+  const track = racing ? trackOf(place) : null, arena = racing ? null : football ? pitchOf() : arenaOf(place);
   const ground = racing ? buildTrack(RAPIER, world, track) : buildArena(RAPIER, world, arena);
+  const ball = football ? buildBall(RAPIER, world) : null;
+  if (ball) ground.things.push({ kind: 'ball', body: ball, r: BALL.r, at: { x: 0, y: BALL.r, z: 0, turn: 0 } });
   // Your own driver only takes over after the finish, to roll the car to a stop.
-  const seats = racing ? [{ name: 'You', share: 1, lane: 0, corner: 0.8 }, ...DRIVERS] : [{ name: 'You' }, ...(fighting ? DRIVERS : [])];
+  const seats = racing ? [{ name: 'You', share: 1, lane: 0, corner: 0.8 }, ...DRIVERS] : [{ name: 'You' }, ...(fighting || football ? DRIVERS : [])];
   // You start at the back, so there is always someone to catch.
-  const starts = racing ? [grid(track, DRIVERS.length), ...DRIVERS.map((_, i) => grid(track, i))] : fighting ? arena.spawns : [START];
+  const starts = racing ? [grid(track, DRIVERS.length), ...DRIVERS.map((_, i) => grid(track, i))] : fighting || football ? arena.spawns : [START];
   const racers = seats.map(({ name, share, lane, corner = share }, i) => ({
     name,
     car: createCar(RAPIER, world, starts[i]),
     start: starts[i],
     driver: racing ? createDriver({ track, corner: LEVEL.start * corner, lane, share }) : null,
     at: null, total: 0, lapStart: 0, bestLap: 0, finish: 0, laps: -1, gear: armed(), ...fresh(),
+    team: football ? Math.floor((i * TEAMS.length) / seats.length) : -1, goals: 0,
   }));
   const you = racers[0], car = you.car;
 
@@ -42,36 +47,39 @@ export function createSim(RAPIER, place = 'arena', random = Math.random) {
   const hear = (kind, what) => { if (news.length < 60) news.push({ y: height((what.at ? what : what.racer)?.at), ...what, kind }); };
   const weapons = createWeapons({ track, arena, racers, things: ground.things, harm: fighting ? (...hit) => fight.harm(...hit) : null }, hear);
   const power = createPowerups({ track, arena, racers, things: ground.things, weapons, random }, hear);
+  const putBack = (r, at) => { placeCar(r.car, at); r.car.body.setEnabled(true); r.gear = armed(); r.driver?.reset(); };
   const fight = fighting ? createFight({
     racers,
     spawns: arena.spawns,
     blocked: weapons.blocked,
-    place(r, at) { placeCar(r.car, at); r.car.body.setEnabled(true); r.gear = armed(); r.driver?.reset(); },
+    place: putBack,
   }, hear) : null;
+  const match = football ? createMatch({ racers, ball, place: putBack }, hear) : null;
   if (fighting) for (const [i, r] of racers.slice(1).entries()) r.driver = createHunter({ arena, share: DRIVERS[i].share, pickups: power.pickups, things: ground.things, random });
+  if (football) for (const r of racers) if (r !== you) r.driver = createKicker({ pitch: arena, ball, side: r.team ? -1 : 1, random });
 
   let drove = []; // the level of each of your laps in this race
   const sim = {
     news, shots: weapons.shots, pickups: power.pickups, missiles: power.missiles, slicks: power.slicks,
-    place, track, arena, fight, height, world, car, racers, things: ground.things,
+    place, track, arena, fight, match, height, world, car, racers, things: ground.things,
     driftTime: 0, bestDrift: 0,
     bump: 0,         // size of the knock in the latest step, as a change of speed in m/s
     clock: 0,        // race time in seconds, negative during the countdown
     level: LEVEL.start, // how good the computer drivers are
     before: LEVEL.start, // and how good they were at the start of this race
     races: [],           // the level you drove at in your last races, newest first
-    skill: SKILL,    // how good the drivers are in the arena, from 0 to 1
+    skill: SKILL,    // how good the drivers are in the arena and in football, from 0 to 1
     skillBefore: SKILL,
     wrongWay: 0,     // seconds spent driving backwards along the track
 
     step(input) {
-      if (racing || fighting) sim.clock += STEP;
-      const waiting = sim.clock < 0;
+      if ((racing || fighting || football) && !match?.stopped) sim.clock += STEP;
+      const waiting = sim.clock < 0 || match?.ready > 0;
       racers.forEach((r, i) => {
         if (r.out) return;
         let use = input;
         if (waiting) use = { steer: 0, throttle: 0, brake: 0 };
-        else if (fight?.over) use = { steer: 0, throttle: 0, brake: r.car.speed > 2 ? 1 : 0 };
+        else if (fight?.over || match?.over) use = { steer: 0, throttle: 0, brake: r.car.speed > 2 ? 1 : 0 };
         else if (i || r.finish) use = r.driver.drive(r, racers.filter((o) => o !== r), STEP, r.finish ? 0.6 : pace(r));
         const { jam } = r.gear;
         if (jam) use = { ...use, steer: clamp(use.steer * 0.6 + Math.sin(jam * 11) * 0.45, -1, 1) }; // scrambled
@@ -80,7 +88,7 @@ export function createSim(RAPIER, place = 'arena', random = Math.random) {
         weapons.use(r, use, STEP);
         power.use(r, use, STEP);
       });
-      const before = racers.map((r) => r.car.body.linvel());
+      const before = racers.map((r) => r.car.body.linvel()), rolled = ball?.linvel();
       world.step();
       const firing = weapons.shots.length;
       const knocks = racers.map((r, i) => { const now = r.car.body.linvel(); return Math.hypot(now.x - before[i].x, now.z - before[i].z); });
@@ -98,6 +106,10 @@ export function createSim(RAPIER, place = 'arena', random = Math.random) {
         fight.step(sim.clock, before, knocks, STEP);
         if (fight.over && !you.finish) endFight();
       }
+      if (match) {
+        match.step(sim.clock, rolled, STEP);
+        if (match.over && !you.finish) endMatch();
+      }
     },
 
     setLevel(level) {
@@ -107,7 +119,7 @@ export function createSim(RAPIER, place = 'arena', random = Math.random) {
 
     setSkill(skill) {
       sim.skill = clamp(Number(skill) || 0, 0, 1);
-      for (const r of racers.slice(1)) r.driver?.setSkill?.(sim.skill);
+      for (const r of racers.slice(1)) r.driver?.setSkill?.(football && r.team === 0 ? mateSkill(sim.skill) : sim.skill);
     },
 
     // Your past races, as they were kept on this device.
@@ -134,8 +146,9 @@ export function createSim(RAPIER, place = 'arena', random = Math.random) {
       power.clear();
       news.length = 0;
       sim.driftTime = sim.wrongWay = 0;
-      sim.clock = racing || fighting ? -COUNTDOWN : 0;
+      sim.clock = racing || fighting || football ? -COUNTDOWN : 0;
       ground.reset();
+      match?.reset();
     },
 
     pose: (r = you) => {
@@ -147,7 +160,7 @@ export function createSim(RAPIER, place = 'arena', random = Math.random) {
     },
     lap: (r = you) => clamp(Math.floor(r.total / track.length) + 1, 1, LAPS),
     // First to last. Those who have finished keep their place.
-    order: () => (fight ? fight.order() : [...racers].sort((a, b) => (a.finish || Infinity) - (b.finish || Infinity) || b.total - a.total)),
+    order: () => ((fight ?? match)?.order() ?? [...racers].sort((a, b) => (a.finish || Infinity) - (b.finish || Infinity) || b.total - a.total)),
   };
 
   function countDrift() {
@@ -184,6 +197,12 @@ export function createSim(RAPIER, place = 'arena', random = Math.random) {
     sim.setSkill(nextSkill(sim.skill, you.score, Math.max(...racers.slice(1).map((r) => r.score))));
   }
 
+  // The same step up or down as in the arena, where a goal counts as two knockouts.
+  function endMatch() {
+    for (const r of racers) r.finish = sim.clock;
+    sim.setSkill(nextSkill(sim.skill, match.score[0] * 2, match.score[1] * 2));
+  }
+
   function follow() {
     for (const r of racers) {
       const old = r.at;
@@ -210,7 +229,7 @@ export function createSim(RAPIER, place = 'arena', random = Math.random) {
     sim.wrongWay = back ? sim.wrongWay + STEP : 0;
   }
 
-  sim.setSkill(SKILL);
+  sim.setSkill(football ? START_SKILL : SKILL);
   sim.reset();
   return sim;
 }
