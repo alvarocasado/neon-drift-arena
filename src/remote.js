@@ -7,10 +7,11 @@ const CODE_KEY = 'neon-drift-code';
 const SILENCE = 1500; // ms without a word from the phone before it counts as gone
 
 const MOST = 2; // phones
+const PRESSES = { most: 4, each: 125 }; // buttons a phone can press at once, and ms until it can press one more
 
 // onChange hears about a phone that comes or goes, onPress about a button that player n pressed.
 export function createRemote({ onPress, onChange }) {
-  const fresh = () => ({ on: false, steer: 0, brake: false, boost: false, fire: false, use: false, delay: null, id: null, line: null, heard: 0, newest: 0, trips: [], screen: {}, held: '' });
+  const fresh = () => ({ on: false, steer: 0, brake: false, boost: false, fire: false, use: false, delay: null, id: null, line: null, heard: 0, newest: 0, trips: [], screen: {}, held: '', left: PRESSES.most, pressed: 0 });
   const remote = { players: Array.from({ length: MOST }, fresh), most: MOST, get count() { return remote.players.filter((p) => p.on).length; }, show, open, hold, close };
   const { players } = remote;
   let peer = null, code = '';
@@ -76,14 +77,26 @@ export function createRemote({ onPress, onChange }) {
     });
   }
 
+  // A finger never gets near this limit. It is there for a device that floods the game with presses.
+  function mayPress(p) {
+    const time = performance.now();
+    p.left = Math.min(PRESSES.most, p.left + (time - p.pressed) / PRESSES.each);
+    p.pressed = time;
+    if (p.left < 1) return false;
+    p.left--;
+    return true;
+  }
+
   function listen(c, m) {
     if (!m || typeof m !== 'object') return;
     if (m.hello) {
       // A phone that was here before gets its own place back.
-      const known = typeof m.id === 'string' && players.find((p) => p.id === m.id), p = known || players.slice(0, remote.most).find((o) => !o.on);
+      const id = typeof m.id === 'string' && m.id.length <= 40 ? m.id : null;
+      // One connection is one phone, whatever it calls itself.
+      const known = players.find((p) => p.line === c) || (id && players.find((p) => p.id === id)), p = known || players.slice(0, remote.most).find((o) => !o.on);
       if (!p) return c.send({ full: true });
       const back = p.on;
-      Object.assign(p, { id: m.id ?? null, line: c, newest: 0, trips: [], delay: null, heard: performance.now(), on: true });
+      Object.assign(p, { id, line: c, newest: 0, trips: [], delay: null, heard: performance.now(), on: true });
       say(connected());
       if (back) send(p, { screen: p.screen }); else onChange(players.indexOf(p), true);
       return;
@@ -100,8 +113,8 @@ export function createRemote({ onPress, onChange }) {
       p.fire = m.f === 1;
       p.use = m.u === 1;
     }
-    if (typeof m.press === 'string') onPress(m.press, players.indexOf(p));
-    if (typeof m.pong === 'number') {
+    if (typeof m.press === 'string' && mayPress(p)) onPress(m.press, players.indexOf(p));
+    if (Number.isFinite(m.pong)) {
       p.trips = [...p.trips.slice(-14), performance.now() - m.pong];
       p.delay = Math.round([...p.trips].sort((a, b) => a - b)[p.trips.length >> 1] / 2);
       if (!$('pair').hidden) say(connected());
