@@ -218,12 +218,9 @@ function buildThings(scene, things) {
   };
 }
 
-// A low wedge made of a few flat panels. Forward is +z.
-const PAINT = { [CYAN]: '#aebccb' }; // your car is silver white, the others wear their own colour
-
-function buildCar(scene, dot, neon, id, reflect) {
+function buildCar(scene, dot, { id, color: neon }, reflect) {
   const car = new THREE.Group();
-  const { shell, wheels, brake, radius, lamps, tail: tailY } = buildBody(id, { paint: PAINT[neon] ?? new THREE.Color(neon).multiplyScalar(0.8), reflect });
+  const { shell, wheels, brake, radius, lamps, tail } = buildBody(id, { reflect });
   car.add(shell, ...wheels.map(({ w }) => w));
 
   const light = (color, opacity) => new THREE.MeshBasicMaterial({ map: dot, color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending });
@@ -246,8 +243,8 @@ function buildCar(scene, dot, neon, id, reflect) {
     shell.add(m);
     return m.material;
   };
-  for (const x of [-0.62, 0.62]) halo('#dcefff', x, lamps.y, lamps.front - 0.3, 0.8, 0.8, 0.5);
-  const stop = [-0.6, 0.6].map((x) => halo('#ff1f4b', x, tailY, lamps.back - 0.05, 1.3, 0.8, 0.45));
+  for (const x of [-lamps.x, lamps.x]) halo('#dcefff', x, lamps.y, lamps.front - 0.05, 0.8, 0.8, 0.5);
+  const stop = [-tail.x, tail.x].map((x) => halo('#ff1f4b', x, tail.y, lamps.back - 0.05, 1.3, 0.8, 0.45));
 
   // Two flames that show while boosting
   const flames = new THREE.Group(), fire = new THREE.ConeGeometry(0.24, 2.4, 10, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -1.2);
@@ -270,7 +267,7 @@ function buildCar(scene, dot, neon, id, reflect) {
   car.add(bubble);
 
   scene.add(car);
-  return { car, shell, wheels, brake, lamps, tailY, stop, radius, flames, bubble };
+  return { car, shell, wheels, brake, lamps, tailY: tail.y, stop, radius, flames, bubble };
 }
 
 // Shots are long glowing boxes, a fixed number of them, moved to wherever shots are.
@@ -585,7 +582,7 @@ export function createView(canvas) {
   const marks = buildMarks(scene);
   const smoke = buildSmoke(scene, dot);
   const moveShots = buildShots(scene), trails = buildTrails(scene), city = buildCity(scene);
-  let mine = 'supercar', sim, stage, models = [], moveThings, powerups;
+  let mine, sim, stage, models = [], moveThings, powerups;
 
   const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 320);
   let mode = 'chase', parade = false, camYaw = 0, blend = 0, shake = 0, wide = 0;
@@ -632,7 +629,7 @@ export function createView(canvas) {
 
   function walkAround({ x, z, heading }) {
     const turn = 0.95 + (calm ? 0 : Math.sin(performance.now() / 3200) * 0.45), tall = camera.aspect < 1;
-    const far = tall ? 13 : 6.6, out = Math.sin(turn) * far, on = Math.cos(turn) * far;
+    const far = tall ? 15 : 7.8, out = Math.sin(turn) * far, on = Math.cos(turn) * far;
     const fx = Math.sin(heading), fz = Math.cos(heading);
     camera.up.set(0, 1, 0);
     camera.position.set(x + fx * on + fz * out, 1.7, z + fz * on - fx * out);
@@ -666,7 +663,10 @@ export function createView(canvas) {
     dress(id) {
       mine = id;
       for (const { car } of models) { stage.remove(car); strip(car); }
-      models = lineup(mine, sim.racers.length).map((car, i) => buildCar(stage, dot, sim.racers[i].color, car, reflect));
+      models = lineup(mine, sim.racers.length).map((car, i) => {
+        sim.racers[i].color = car.color; // the map and the shots wear the vehicle's colour too
+        return buildCar(stage, dot, car, reflect);
+      });
     },
 
     // Clear the last place and build this one.
