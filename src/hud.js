@@ -105,13 +105,13 @@ export function createHud() {
 
   const pair = (sim, team) => sim.racers.filter((r) => r.team === team).map((r) => r.name).join(' and ');
   const drawMatch = (sim) => {
-    const { match, clock } = sim, [yours, theirs] = match.score, { scorer } = match, you = sim.racers[0], left = match.left(clock);
-    const goal = match.own ? 'Own goal' : scorer === you ? 'You scored!' : `${scorer?.name} scored`, good = match.cheer > 0 && match.last === 0;
+    const { match, clock } = sim, you = sim.racers[0], yours = match.score[you.team], theirs = match.score[1 - you.team], { scorer } = match, left = match.left(clock);
+    const goal = match.own ? 'Own goal' : scorer === you ? 'You scored!' : `${scorer?.name} scored`, good = match.cheer > 0 && match.last === you.team;
     write('place', `${yours} : ${theirs}`);
-    write('lap', pair(sim, 0));
+    write('lap', pair(sim, you.team));
     write('clock', match.extra ? 'Next goal wins' : time(clock < 0 ? MATCH.lasts : left));
     write('call', clock < 0 ? String(Math.ceil(-clock)) : match.over ? 'Time' : match.cheer > 0 ? goal : match.ready > 0 ? 'Ready' : clock < 1 ? 'Go'
-      : clock < 4 ? 'Shoot at the pink goal' : match.extra && clock < MATCH.lasts + 3 ? 'Next goal wins' : trouble(sim) || (left < 10 && !match.extra ? `${Math.ceil(left)} s left` : ''));
+      : clock < 4 ? `Shoot at the ${you.team ? 'cyan' : 'pink'} goal` : match.extra && clock < MATCH.lasts + 3 ? 'Next goal wins' : trouble(sim) || (left < 10 && !match.extra ? `${Math.ceil(left)} s left` : ''));
     $('call').classList.toggle('small', clock >= 1 && !match.over);
     $('call').classList.toggle('good', good || clock < 4);
     drawMap(sim);
@@ -147,7 +147,8 @@ export function createHud() {
     },
 
     enter(sim) {
-      $('race').hidden = $('map').hidden = !sim.track && !sim.fight && !sim.match;
+      $('race').hidden = !sim.track && !sim.fight && !sim.match;
+      $('map').hidden = $('race').hidden && sim.racers.length < 2;
       $('use').hidden = Boolean(sim.match); // no power-ups in football
       $('health').hidden = !sim.fight;
       if (sim.track) drawPlace(sim.track); else drawArena(sim.arena);
@@ -165,6 +166,7 @@ export function createHud() {
       write('driftBest', !sim.track && !sim.fight && !sim.match && sim.bestDrift > 0.4 ? `Longest drift ${sim.bestDrift.toFixed(1)} s` : '');
       if (sim.fight) drawFight(sim);
       if (sim.match) drawMatch(sim);
+      if (!sim.track && !sim.fight && !sim.match && sim.racers.length > 1) { drawMap(sim); write('call', trouble(sim)); $('call').classList.add('small'); }
       if (!sim.track) return;
       write('place', PLACES[sim.order().indexOf(sim.racers[0])]);
       write('lap', `Lap ${sim.lap()} of ${LAPS}`);
@@ -183,7 +185,7 @@ export function createHud() {
       const order = sim.order(), you = sim.racers[0], { match } = sim;
       write('won', order[0].team === you.team && (match || order[0] === you) ? 'You won' : match ? 'You lost' : `You came ${PLACES[order.indexOf(you)]}`);
       // One line for each racer, or for each team
-      const lines = match ? [order[0].team, 1 - order[0].team].map((team) => ({ name: pair(sim, team), text: count(match.score[team], 'goal'), yours: !team }))
+      const lines = match ? [order[0].team, 1 - order[0].team].map((team) => ({ name: pair(sim, team), text: count(match.score[team], 'goal'), yours: team === you.team }))
         : order.map((r) => ({ name: r.name, text: sim.fight ? count(r.score, 'knockout') : r.finish ? time(r.finish) : 'still racing', yours: r === you }));
       const key = lines.map(({ name, text }) => name + text).join();
       if (shown.order === key) return;
@@ -199,6 +201,10 @@ export function createHud() {
     // Remember your best times on this device.
     save(sim) {
       write('again', sim.fight ? 'Fight again' : sim.match ? 'Play again' : 'Race again');
+      if (sim.party) { // with friends nothing is kept, as those games are no measure for the drivers
+        write('record', '');
+        return write('next', sim.ghost ? 'Your friend can start the next one.' : '');
+      }
       if (sim.fight) return saveFight(sim);
       if (sim.match) return saveMatch(sim);
       const you = sim.racers[0], all = best(), old = all.maps[sim.place] ?? {}, beat = (a, b) => !b || a < b;

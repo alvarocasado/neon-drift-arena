@@ -83,6 +83,9 @@ export function createWeapons({ track, arena, racers, things, harm }, hear) {
     shots, hit, blocked, blast,
     clear() { shots.length = 0; },
 
+    // On a friend's device, which only shows them until the next word from the game
+    coast(dt) { for (const s of shots) { s.x += s.vx * dt; s.z += s.vz * dt; } },
+
     // Before the physics step: boost pushes the car, the trigger adds a shot.
     use(r, input, dt) {
       const { gear, car } = r, speed = Math.hypot(car.vx, car.vz);

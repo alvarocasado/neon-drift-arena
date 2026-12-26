@@ -12,6 +12,7 @@ import { MODES, createCarousel, drawArena, drawRoad } from './menu.js';
 import { turnTo } from './math.js';
 import { calm } from './paint.js';
 import { $, kept, tab } from './page.js';
+import { createParty } from './party.js';
 import { createSound } from './sound.js';
 import { CARS, lineup } from './vehicles.js';
 
@@ -30,7 +31,10 @@ async function boot() {
 
   // Your vehicle, remembered on this device. The others get different ones.
   let mine = Math.max(0, CARS.findIndex((c) => c.id === kept.get(CAR_KEY)));
-  const handOut = () => lineup(CARS[mine].id, sim.racers.length).forEach(({ id, color }, i) => Object.assign(sim.racers[i], { vehicle: id, color: TEAMS[sim.racers[i].team]?.color ?? color }));
+  const handOut = () => (sim.party ? party.cars.forEach(([vehicle, color], seat) => {
+    const r = sim.bySeat[seat];
+    if (r) Object.assign(r, { vehicle: CARS[vehicle].id, color: TEAMS[r.team]?.color ?? CARS[color].color });
+  }) : lineup(CARS[mine].id, sim.racers.length).forEach(({ id, color }, i) => Object.assign(sim.racers[i], { vehicle: id, color: TEAMS[sim.racers[i].team]?.color ?? color })));
 
   // The map you race on and the arena you fight in, remembered too
   const remembered = (places, key) => (places.find(({ id }) => id === kept.get(key)) ?? places[0]).id;
@@ -43,22 +47,25 @@ async function boot() {
     left = after = 0;
     view.restart();
   };
-  const goTo = (place) => {
-    if (sim?.place !== place) {
-      sim = sims[place] ??= createSim(RAPIER, place);
+  // friends: who drives which seat, when friends play along. Such a game is made anew each time.
+  const goTo = (place, friends = null) => {
+    if (sim?.place !== place || sim.party || friends) {
+      const old = sim;
+      sim = friends ? createSim(RAPIER, place, Math.random, friends) : (sims[place] ??= createSim(RAPIER, place));
       if (sim.track) sim.setRaces(hud.races());
       if ((sim.fight || sim.match) && hud.skill(sim) !== undefined) sim.setSkill(hud.skill(sim));
       handOut();
       view.load(sim);
       hud.enter(sim);
+      if (old?.party) old.world.free();
       if (window.game) window.game.sim = sim;
     }
     startAgain();
   };
 
-  const screens = { start: ['start', 'go'], maps: ['maps', 'choose'], cars: ['cars', 'drive'], paused: ['menu', 'resume'], finished: ['results', 'again'], pairing: ['pair', 'unpair'] };
+  const screens = { start: ['start', 'go'], maps: ['maps', 'choose'], cars: ['cars', 'drive'], paused: ['menu', 'resume'], finished: ['results', 'again'], pairing: ['pair', 'unpair'], inviting: ['party', 'ready'], hold: ['hold', 'quit'] };
   // What the phone joystick shows in each state: buttons that press the ones here, or move the carousel.
-  const phoneButtons = { start: ['go', 'next', 'last'], maps: ['choose', 'next', 'last', 'toHome'], cars: ['drive', 'next', 'last', 'undo'], paused: ['resume', 'restart', 'sound', 'exit'], finished: ['again', 'leave'], driving: ['camera', 'pause'], pairing: ['go'] };
+  const phoneButtons = { start: ['go', 'next', 'last'], maps: ['choose', 'next', 'last', 'toHome'], cars: ['drive', 'next', 'last', 'undo'], paused: ['resume', 'restart', 'sound', 'exit'], finished: ['again', 'leave'], driving: ['camera', 'pause'], pairing: ['go'], inviting: ['ready'], hold: [] };
   const NAMES = { go: () => modes.item.name, choose: () => `Choose ${row().item.name}`, drive: () => `Drive the ${garage.item.name}`, next: () => 'Next', last: () => 'Previous' };
   const press = (id) => {
     used = performance.now();
@@ -71,7 +78,7 @@ async function boot() {
     title: { paused: 'Paused', finished: $('won').textContent, start: 'What to play', maps: $('pickPlace').textContent, cars: 'Pick a car' }[state] ?? '',
     buttons: phoneButtons[state].map((id) => [id, NAMES[id]?.() ?? $(id).textContent]),
   });
-  const inMenu = () => ['start', 'maps', 'cars', 'pairing'].includes(state);
+  const inMenu = () => ['start', 'maps', 'cars', 'pairing', 'inviting'].includes(state);
   const show = (next) => {
     state = next;
     used = performance.now();
@@ -83,17 +90,24 @@ async function boot() {
     view.show(inMenu());
     showPlace();
     tellPhone();
+    party.now(inMenu() ? 'menu' : state === 'paused' ? 'paused' : 'driving');
   };
   const changeCamera = () => {
     if (state === 'driving') $('camera').textContent = view.toggle() === 'top' ? 'Chase view' : 'Top view';
     tellPhone();
   };
   const restart = () => {
-    if (inMenu()) return;
+    if (inMenu() || party.guest) return;
+    if (party.size) return start();
     startAgain();
     show('driving');
   };
-  const exit = () => { goTo(where[modes.item.id]); show('start'); };
+  const leave = () => { party.leave(); location.href = location.pathname; };
+  const exit = () => {
+    if (party.guest) return leave();
+    goTo(where[modes.item.id]);
+    show('start');
+  };
 
   // The menu: what to play, then the map or the arena, then the car. Each step is a carousel.
   const play = () => {
@@ -118,11 +132,18 @@ async function boot() {
     show('cars');
   };
   const start = () => {
+    if (party.guest) return;
+    if (party.size) {
+      const place = sim.place, friends = party.gather(CARS.indexOf(garage.item));
+      goTo(place, friends);
+      party.begin(sim);
+      return show('driving');
+    }
     handOut();
     view.dress();
     show('driving');
   };
-  const back = () => show(state === 'cars' && places[modes.item.id] ? 'maps' : 'start');
+  const back = () => (party.guest ? leave() : show(state === 'cars' && places[modes.item.id] ? 'maps' : 'start'));
 
   // Behind the carousels you see the place you are about to pick. Fade out, build it while nobody sees, and fade in.
   const behind = () => (state === 'start' ? where[modes.item.id] : state === 'maps' ? row().item.id : sim.place);
@@ -136,6 +157,24 @@ async function boot() {
     }, 160);
   };
 
+  // Friends. On the device that invites, the game goes on as always and everyone else follows it.
+  // A friend's device goes from picking a car to driving when the game starts, and back.
+  const party = createParty({
+    onFriends() {
+      const n = party.size;
+      $('friends').textContent = n ? `${n} ${n === 1 ? 'friend' : 'friends'} joined` : 'Play with friends';
+    },
+    onStatus(text) { $('drive').textContent = text; $('drive').disabled = true; },
+    onRound(place, friends) { goTo(place, friends); party.begin(sim); show('driving'); },
+    onMode(mode, why) {
+      if (mode === 'menu') { if (state !== 'cars') { goTo(where.race); show('cars'); } return; }
+      if (mode === 'driving') { if (state === 'hold') show(sim.racers[0].finish ? 'finished' : 'driving'); return; }
+      $('holding').textContent = mode === 'lost' ? 'Connection lost' : 'Paused';
+      $('holdWhy').textContent = why;
+      if (state !== 'hold') show('hold');
+    },
+  });
+
   const best = ({ id }) => hud.best(id), moving = { onMove: () => tellPhone(), onStop: showPlace };
   const modes = createCarousel($('modes'), MODES, { ...moving, art: ({ art }) => art, note: ({ about }) => about, onPick: play });
   const places = {
@@ -144,7 +183,7 @@ async function boot() {
   };
   const garage = createCarousel($('garage'), CARS, {
     art: () => '<canvas></canvas>', onPick: start, onStop() {},
-    onMove() { mine = CARS.indexOf(garage.item); kept.set(CAR_KEY, garage.item.id); tellPhone(); },
+    onMove() { mine = CARS.indexOf(garage.item); party.car = mine; kept.set(CAR_KEY, garage.item.id); tellPhone(); },
   });
   const row = () => (state === 'cars' ? garage : state === 'maps' ? places[modes.item.id] : modes);
 
@@ -177,6 +216,10 @@ async function boot() {
   nameSound();
   $('sound').onclick = () => { sound.toggle(); nameSound(); tellPhone(); };
   $('exit').onclick = $('leave').onclick = exit;
+  $('friends').onclick = () => { show('inviting'); party.invite(); };
+  $('ready').onclick = () => show('start');
+  $('disband').onclick = () => { party.leave(); show('start'); };
+  $('quit').onclick = leave;
   go.onclick = play;
   $('choose').onclick = choose;
   $('drive').onclick = start;
@@ -190,7 +233,7 @@ async function boot() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
   // Awake while driving or pairing. With a phone connected, also through the menus, for ten minutes.
-  keepAwake(() => state === 'driving' || state === 'pairing' || (remote.on && performance.now() - used < 6e5));
+  keepAwake(() => state === 'driving' || state === 'pairing' || ((remote.on || party.guest || party.size) && performance.now() - used < 6e5));
 
   const idle = { steer: 0, throttle: 0, brake: 0 };
 
@@ -201,6 +244,7 @@ async function boot() {
     while (left >= STEP) {
       prev = now;
       sim.step(drive);
+      party.stepped();
       now = poses();
       left -= STEP;
       if (sim.bump > 1.2) view.jolt(sim.bump);
@@ -213,6 +257,7 @@ async function boot() {
     for (const event of sim.news.splice(0)) {
       const { kind, x, y, z, racer, item } = event, you = racer === sim.racers[0];
       sound.hear(event, sim);
+      party.tell(event);
       if (kind === 'hit') {
         view.burst(x, y, z);
         if (you) { view.jolt(8); hud.hurt(); }
@@ -247,12 +292,15 @@ async function boot() {
   const frame = (time) => {
     const real = last ? (time - last) / 1000 : 0;
     last = time;
-    const moving = state === 'driving' || state === 'finished';
+    // A friend's own pause menu doesn't stop the game of the others.
+    const moving = state === 'driving' || state === 'finished' || Boolean(party.guest && state === 'paused');
     const dt = moving ? Math.min(real, 0.05) : 0;
     const drive = state === 'driving' ? input.read(dt) : idle;
 
+    for (const n of moving ? party.follow() : []) prev[n] = now[n] = sim.pose(sim.racers[n]); // it jumped to its place
     advance(drive, dt);
     react();
+    party.send(drive);
     if (state === 'cars') drawCars(time);
     view.draw(between(left / STEP), drive.brake > 0, dt, STEP - left);
     sound.update(sim, moving, drive.throttle);
@@ -277,6 +325,13 @@ async function boot() {
   garage.set(CARS[mine].id);
   goTo(where.race);
   view.show(true);
+  if (party.guest) {
+    $('going').textContent = 'You are in. Pick your car while you wait';
+    $('undo').textContent = 'Leave';
+    $('restart').hidden = $('again').hidden = true;
+    show('cars');
+    party.join();
+  }
   requestAnimationFrame(frame);
   go.disabled = false;
   go.textContent = 'Play';
@@ -284,7 +339,7 @@ async function boot() {
   $('joystick').hidden = Math.min(screen.width, screen.height) < 500;
   go.focus({ preventScroll: true });
   tab.remove('refreshed'); // see startFailed in index.html
-  window.game = { sim, view, remote }; // handy for tuning from the browser console
+  window.game = { sim, view, remote, party }; // handy for tuning from the browser console
 }
 
 blockZoom();

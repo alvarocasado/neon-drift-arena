@@ -89,6 +89,26 @@ addEventListener('error', (event) => {
   </div>
 </div>
 
+<div id="party" class="cover" role="dialog" aria-labelledby="invite" hidden>
+  <div>
+    <h2 id="invite">Play with friends</h2>
+    <div id="partyQr"></div>
+    <p>Up to three friends scan this with their phone, or open your link.</p>
+    <p id="joined" role="status">Getting a link</p>
+    <button id="ready" class="main" type="button">Choose what to play</button>
+    <button id="share" type="button" hidden>Send the link</button>
+    <button id="disband" type="button">Play without friends</button>
+  </div>
+</div>
+
+<div id="hold" class="cover" role="dialog" aria-labelledby="holding" hidden>
+  <div>
+    <h2 id="holding">Paused</h2>
+    <p id="holdWhy"></p>
+    <button id="quit" type="button">Leave</button>
+  </div>
+</div>
+
 <div id="results" class="cover" role="dialog" aria-labelledby="won" hidden>
   <div>
     <h2 id="won"></h2>
@@ -105,6 +125,7 @@ addEventListener('error', (event) => {
     <h1>Neon Drift Arena</h1>
     <div id="modes" class="carousel"></div>
     <button id="go" class="main" type="button" disabled>Loading</button>
+    <button id="friends" type="button">Play with friends</button>
     <button id="joystick" type="button" hidden>Use phone as joystick</button>
     <details>
       <summary>How to play</summary>
@@ -112,6 +133,7 @@ addEventListener('error', (event) => {
       <p class="forKeys">Drive with the arrow keys or WASD. Tap brake while you turn to start a drift, then keep steering into it to hold the slide. Space fires and Shift boosts. Drifting fills your boost faster. Drive over a glowing sign to pick up a power-up, and press E to use it. C changes the view, Esc pauses, R restarts.</p>
       <p>In the arena, shots, missiles and ramming take health. Empty a car's bar to knock it out. The most knockouts in three minutes wins.</p>
       <p>In football, you and a team mate defend the cyan goal and shoot at the pink one. Push the ball with your car or fire at it. The arrow by your car points to the ball. The most goals in three minutes wins, and after a draw the next goal does.</p>
+      <p>Press Play with friends to let up to three friends join from their own phones. Everyone needs internet. Computer drivers take the empty places.</p>
     </details>
     <p id="why" hidden></p>
   </div>

@@ -132,6 +132,15 @@ export function createPowerups({ track, arena, racers, things, weapons, random }
       for (const p of pickups) { p.gone = 0; p.kind = deal(); }
     },
 
+    // On a friend's device, which only shows them until the next word from the game
+    coast(dt) {
+      for (const m of missiles) {
+        m.x += Math.sin(m.heading) * POWER.missile.speed * dt;
+        m.z += Math.cos(m.heading) * POWER.missile.speed * dt;
+      }
+      for (const s of slicks) { s.age += dt; s.life -= dt; }
+    },
+
     // Before the physics step. Each use needs its own press.
     use(r, input, dt) {
       const { gear, car } = r;

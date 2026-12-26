@@ -1,5 +1,5 @@
 // The game's end of the phone joystick: shows a QR code, then listens to the phone.
-import { ROOM, LETTERS, CODE, loadScript, peerOptions, testPort } from './link.js';
+import { ROOM, CODE, drawQr, loadScript, newCode, peerOptions, testPort } from './link.js';
 import { clamp } from './math.js';
 import { $, tab } from './page.js';
 
@@ -31,19 +31,15 @@ export function createRemote({ onPress, onChange }) {
   }
 
   function meet() {
-    // Keep the same code through a reload, so a phone that was connected finds its way back.
     code ||= tab.get(CODE_KEY) ?? '';
-    if (code.length !== CODE) code = Array.from(crypto.getRandomValues(new Uint32Array(CODE)), (n) => LETTERS[n % LETTERS.length]).join('');
+    if (code.length !== CODE) code = newCode();
     tab.set(CODE_KEY, code);
     const p = peer = new window.Peer(ROOM + code, peerOptions);
     p.on('open', () => {
       const page = new URL('joystick/', location.href.split(/[?#]/)[0]), link = new URL(page);
       link.searchParams.set('s', code);
       if (testPort) link.searchParams.set('ps', testPort);
-      const qr = window.qrcode(0, 'M');
-      qr.addData(link.href);
-      qr.make();
-      $('qr').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 16, scalable: true });
+      drawQr($('qr'), link.href);
       $('typed').replaceChildren(`Or open ${page.host}${page.pathname} and type `, Object.assign(document.createElement('b'), { textContent: code }));
       if (!remote.on) say('Waiting for your phone');
     });

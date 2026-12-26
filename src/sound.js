@@ -96,9 +96,9 @@ export function createSound() {
     out: (v) => { crash(1.1, 1 * v, 3000); tone(220, 30, 0.9, 0.8 * v, 'sawtooth'); },
     back: (v, mine) => { if (mine) tone(330, 880, 0.4, 0.25, 'triangle'); },
     kick: (v) => { tone(240, 90, 0.16, 0.6 * v); crash(0.08, 0.3 * v, 2200); },
-    goal: (v, mine, { team }) => {
+    goal: (v, mine, { team }, mate) => {
       crash(1.6, 0.8, 3600);
-      (team ? [392, 330, 262] : [523, 659, 784, 1047]).forEach((f, i) => tone(f, f + 2, 0.35, 0.3, 'triangle', i * 0.13));
+      (team !== mate ? [392, 330, 262] : [523, 659, 784, 1047]).forEach((f, i) => tone(f, f + 2, 0.35, 0.3, 'triangle', i * 0.13));
     },
     burst: (v) => crash(0.35, 0.6 * v, 2600),
     block: (v) => { tone(900, 1700, 0.25, 0.25 * v, 'triangle'); crash(0.15, 0.3 * v, 5000); },
@@ -128,7 +128,7 @@ export function createSound() {
       const who = event.racer ?? event.by, mine = who === sim.racers[0], me = sim.pose(), p = who ? sim.pose(who) : event;
       const far = Math.hypot((event.x ?? p.x) - me.x, (event.z ?? p.z) - me.z);
       const volume = mine || event.kind === 'goal' ? 1 : Math.max(0, 0.7 - far / 90);
-      if (volume > 0.03) play[event.kind === 'use' ? event.item : event.kind]?.(volume, mine, event);
+      if (volume > 0.03) play[event.kind === 'use' ? event.item : event.kind]?.(volume, mine, event, sim.racers[0].team);
     },
     bump(size) { if (on && ctx?.state === 'running') crash(0.2, Math.min(0.7, size * 0.07), 900); },
 

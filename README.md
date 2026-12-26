@@ -36,6 +36,10 @@ Drive over a glowing sign to pick up a power-up. You hold one at a time.
 - Oil: a slick behind you that makes cars slide
 - EMP: a shock wave that scrambles nearby cars for two seconds
 
+## Play with friends
+
+Press **Play with friends** and let up to three friends scan the QR code, or send them the link. They pick a car on their own phone, tablet or laptop, and drive in whatever you start: a race, a fight, football or free drive. In football the first friend is on your team. Computer drivers take the empty places, and take over for a friend who leaves. Your device runs the game, so keep it open. Everyone needs internet, and some strict networks block the connection between devices. Games with friends don't count for your best times or for how good the drivers are.
+
 ## Use a phone as the joystick
 
 Open the game on a tablet or laptop, press **Use phone as joystick** and scan the QR code with the phone. Both need internet to find each other, and it works best with both on the same wifi. The keyboard keeps working.
@@ -70,6 +74,8 @@ There is no build step. Serve the folder with any static server, for example `py
 - `src/sound.js`: all the sound, made from waves and noise
 - `src/awake.js`: keeps the screen on while playing
 - `src/sim.js`: the game and race rules without any drawing
+- `src/party.js`: friends who join from their own devices: the invitation, who sits where, and what is sent when. Raise `VERSION` there when the messages change.
+- `src/net.js`: packs the game for the friends' devices, and keeps their copies in line with it. A friend's own car answers at once and is nudged to where the game has it.
 - `src/hud.js`: what you see while driving, the results and your best scores
 - `src/menu.js`: the carousels in the menu and what is drawn on their cards. The steps of the menu are in `src/main.js`.
 - `src/view.js`: puts the picture together, and both cameras. `src/scenery.js` has the roads, the bridge and the city, `src/beach.js` Miami Beach at night with its made-up hotels, `src/effects.js` what comes and goes (shots, trails, smoke, power-ups), and `src/paint.js` the colours and glowing materials they share.
