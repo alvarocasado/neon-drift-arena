@@ -73,7 +73,8 @@ async function boot() {
     input.show(state === 'driving');
     if (state === 'driving') document.activeElement?.blur(); // so the keyboard keeps driving the car
     else $(screens[state][1]).focus({ preventScroll: true });
-    view.show(inMenu());
+    $('view').classList.remove('dim');
+    view.show(state === 'maps' ? 'place' : inMenu() ? 'car' : '');
     tellPhone();
   };
   const changeCamera = () => {
@@ -93,6 +94,18 @@ async function boot() {
     $('pickPlace').textContent = mode === 'race' ? 'Pick a map' : 'Pick an arena';
     for (const [name, places] of Object.entries(carousels)) places.show(name === mode ? where[mode] : undefined);
     show('maps');
+    showPlace();
+  };
+  // Behind the carousel you see the place in the middle. Fade out, build it while nobody sees, and fade in.
+  const showPlace = () => {
+    const { id } = carousels[mode].place;
+    if (state !== 'maps' || sim.place === id) return $('view').classList.remove('dim');
+    $('view').classList.add('dim');
+    setTimeout(() => {
+      if (state !== 'maps' || carousels[mode].place.id !== id) return; // you went on, and the next stop shows it
+      goTo(id);
+      requestAnimationFrame(() => requestAnimationFrame(showPlace));
+    }, 160);
   };
   const pickCar = (place) => {
     goTo(place);
@@ -111,7 +124,7 @@ async function boot() {
     kept.set(mode === 'race' ? MAP_KEY : ARENA_KEY, id);
     pickCar(id);
   };
-  const choices = { note: (id) => hud.best(id), onMove: tellPhone, onPick: choose };
+  const choices = { note: (id) => hud.best(id), onMove: tellPhone, onStop: showPlace, onPick: choose };
   const carousels = { race: createCarousel($('cards'), MAPS, choices), fight: createCarousel($('arenas'), ARENAS, choices) };
   const pause = () => { if (state === 'driving') show('paused'); };
   const remote = createRemote({
@@ -246,7 +259,7 @@ async function boot() {
   goTo(where.race);
   nameCar();
   carousels.race.show(where.race);
-  view.show(true);
+  view.show('car');
   requestAnimationFrame(frame);
   go.disabled = false;
   go.textContent = 'Race';
