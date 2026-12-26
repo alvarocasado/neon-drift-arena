@@ -28,7 +28,11 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 #drift { position: absolute; left: 0; right: 0; top: calc(var(--top) + 52px); text-align: center; }
 #drift b { display: block; min-height: 46px; font-size: 38px; line-height: 46px; color: var(--hot); font-variant-numeric: tabular-nums; }
 #drift span { font-size: 15px; }
-#race { position: absolute; left: var(--left); top: calc(var(--top) + 46px); font-size: 15px; font-variant-numeric: tabular-nums; }
+#meter { position: absolute; left: var(--left); top: calc(var(--top) + 48px); width: 118px; height: 9px; border-radius: 5px; background: #ffb43d30; overflow: hidden; }
+#meter i { display: block; height: 100%; width: 100%; border-radius: 5px; background: #ffb43d; transform-origin: left; transform: scaleX(0); }
+#meter.full { box-shadow: 0 0 10px #ffb43d; }
+#hurt { position: absolute; inset: 0; opacity: 0; box-shadow: inset 0 0 90px 10px var(--hot); }
+#race { position: absolute; left: var(--left); top: calc(var(--top) + 62px); font-size: 15px; font-variant-numeric: tabular-nums; }
 #race b { display: block; font-size: 26px; line-height: 1.2; color: var(--cyan); }
 #race span { display: block; }
 #call { position: absolute; left: 0; right: 0; top: 26%; text-align: center; font-size: clamp(56px, 16vh, 120px); font-weight: 700; line-height: 1; text-shadow: 0 0 24px #05080f; }
@@ -55,12 +59,16 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 #stick i, #stick b { position: absolute; border-radius: 50%; translate: -50% -50%; pointer-events: none; }
 #stick i { width: 132px; height: 132px; border: 2px solid #28f0e080; background: #28f0e014; }
 #stick b { width: 60px; height: 60px; background: #28f0e0d0; }
-#brake {
-  position: absolute; right: calc(var(--right) + 8px); bottom: calc(var(--bottom) + 14px);
-  width: 124px; height: 124px; border-radius: 50%; pointer-events: auto;
-  border: 2px solid var(--hot); background: #ff3d7f30; font-size: 19px; font-weight: 600;
+#touch { --pad: 88px; }
+.pad {
+  position: absolute; width: var(--pad); height: var(--pad); padding: 0; border-radius: 50%; pointer-events: auto;
+  right: calc(var(--right) + 4px); bottom: calc(var(--bottom) + 10px);
+  border: 2px solid var(--tone); background: color-mix(in srgb, var(--tone) 19%, transparent); font-size: 17px; font-weight: 600;
 }
-#brake.on { background: var(--hot); }
+.pad.on { background: var(--tone); color: #05080f; }
+#brake { --tone: var(--hot); }
+#boost { --tone: #ffb43d; right: calc(var(--right) + var(--pad) + 14px); bottom: calc(var(--bottom) + 10px + var(--pad) * .28); }
+#fire { --tone: var(--cyan); bottom: calc(var(--bottom) + var(--pad) + 22px); }
 
 .cover {
   position: absolute; inset: 0; overflow: auto; display: grid; align-items: end;
@@ -88,4 +96,4 @@ h1 { margin: 0 0 8px; font-size: clamp(36px, 9vw, 60px); line-height: 1; font-we
 #go:disabled { background: #28f0e050; color: var(--ink); cursor: default; }
 .forTouch { display: none; }
 @media (pointer: coarse) { .forTouch { display: block; } .forKeys { display: none; } }
-@media (max-height: 430px) { #drift { top: var(--top); } #results > div { gap: 6px; } #order li { padding: 3px 4px; font-size: 15px; } #results h2 { font-size: 30px; } #results button { min-height: 44px !important; } #brake { width: 104px; height: 104px; } }
+@media (max-height: 430px) { #drift { top: var(--top); } #results > div { gap: 6px; } #order li { padding: 3px 4px; font-size: 15px; } #results h2 { font-size: 30px; } #results button { min-height: 44px !important; } #touch { --pad: 80px; } #map { top: var(--top); right: calc(var(--right) + 200px); } }

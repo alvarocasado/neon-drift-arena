@@ -9,7 +9,7 @@ let peer = null, game = null, heard = 0, count = 0, sent = 0, soon = 0, misses =
 
 blockZoom();
 addEventListener('contextmenu', (e) => e.preventDefault());
-const thumbs = createThumbs({ stick: $('stick'), brake: $('brake'), onChange: () => tell() });
+const thumbs = createThumbs({ stick: $('stick'), pads: { brake: $('brake'), boost: $('boost'), fire: $('fire') }, onChange: () => tell() });
 addEventListener('resize', thumbs.rest);
 
 // Send every move at once, but no more than about 80 times a second.
@@ -18,7 +18,8 @@ function tell() {
   const wait = sent + 12 - performance.now();
   if (wait > 0) { soon = setTimeout(() => { soon = 0; tell(); }, wait); return; }
   sent = performance.now();
-  game.send({ n: ++count, s: Math.round(thumbs.touch.steer * 1000) / 1000, b: thumbs.touch.brake ? 1 : 0 });
+  const { steer, brake, boost, fire } = thumbs.touch;
+  game.send({ n: ++count, s: Math.round(steer * 1000) / 1000, b: brake ? 1 : 0, x: boost ? 1 : 0, f: fire ? 1 : 0 });
 }
 
 function draw() {

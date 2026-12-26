@@ -77,7 +77,7 @@ async function boot() {
   });
   const input = createInput({
     remote,
-    stick: $('stick'), brake: $('brake'), touchLayer: $('touch'), onCamera: changeCamera, onReset: restart,
+    stick: $('stick'), pads: { brake: $('brake'), boost: $('boost'), fire: $('fire') }, touchLayer: $('touch'), onCamera: changeCamera, onReset: restart,
     onPause: () => (state === 'paused' ? show('driving') : pause()),
   });
   onPress($('camera'), changeCamera);
@@ -115,6 +115,12 @@ async function boot() {
         view.jolt(sim.bump);
         if (sim.bump > 3 && quiet <= 0) { view.burst(now[0].x, now[0].z); quiet = 0.3; }
       }
+    }
+    for (const { kind, x, z, racer } of sim.news.splice(0)) {
+      if (kind === 'hit') {
+        view.burst(x, z);
+        if (racer === sim.racers[0]) { view.jolt(8); hud.hurt(); }
+      } else if (kind === 'spark' || kind === 'burst') view.spark(x, z);
     }
     // Draw between the last two steps, so the motion is smooth at any screen refresh rate.
     const t = left / STEP;

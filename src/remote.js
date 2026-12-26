@@ -5,12 +5,12 @@ const $ = (id) => document.getElementById(id);
 const SILENCE = 1500; // ms without a word from the phone before it counts as gone
 
 export function createRemote({ onPress, onChange }) {
-  const remote = { on: false, steer: 0, brake: false, delay: null, show, open };
+  const remote = { on: false, steer: 0, brake: false, boost: false, fire: false, delay: null, show, open };
   let peer = null, code = '', phone = null, heard = 0, newest = 0, screen = {}, trips = [];
 
   const say = (text) => { $('link').textContent = text; };
   const send = (message) => { if (phone?.open) phone.send(message); };
-  const calm = () => { remote.steer = 0; remote.brake = false; };
+  const calm = () => { remote.steer = 0; remote.brake = remote.boost = remote.fire = false; };
 
   function show(next) { screen = next; calm(); send({ screen }); }
 
@@ -78,6 +78,8 @@ export function createRemote({ onPress, onChange }) {
       newest = m.n;
       remote.steer = Math.max(-1, Math.min(1, Number(m.s) || 0));
       remote.brake = m.b === 1;
+      remote.boost = m.x === 1;
+      remote.fire = m.f === 1;
     }
     if (typeof m.press === 'string') onPress(m.press);
     if (typeof m.pong === 'number') {
