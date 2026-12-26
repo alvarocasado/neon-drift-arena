@@ -11,11 +11,11 @@ export function buildShots(scene) {
   const m = new THREE.Matrix4(), at = new THREE.Vector3(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1);
   const up = new THREE.Vector3(0, 1, 0), color = new THREE.Color(), white = new THREE.Color('#ffffff');
   for (const part of [mesh, glow]) { part.frustumCulled = false; part.count = 0; scene.add(part); }
-  return (shots) => {
+  return ({ shots, height }) => {
     mesh.count = glow.count = Math.min(MAX, shots.length);
     for (let i = 0; i < mesh.count; i++) {
       const s = shots[i];
-      m.compose(at.set(s.x, 0.7, s.z), q.setFromAxisAngle(up, Math.atan2(s.vx, s.vz)), one);
+      m.compose(at.set(s.x, height(s.at) + 0.7, s.z), q.setFromAxisAngle(up, Math.atan2(s.vx, s.vz)), one);
       for (const part of [mesh, glow]) part.setMatrixAt(i, m);
       glow.setColorAt(i, color.set(s.by.color));
       mesh.setColorAt(i, color.lerp(white, 0.6));
@@ -62,8 +62,8 @@ const faces = Object.fromEntries(Object.keys(ITEMS).map((kind) => {
 export function buildPowerups(stage, sim, smoke) {
   const signs = sim.pickups.map((p) => {
     const icon = new THREE.Sprite(new THREE.SpriteMaterial({ map: faces[p.kind], transparent: true, depthWrite: false }));
-    icon.position.set(p.x, 1.5, p.z);
-    const pool = flat(4.4, 4.4, light('#ffffff', 0.5, { map: dot }), p.x, 0.05, p.z);
+    icon.position.set(p.x, p.y + 1.5, p.z);
+    const pool = flat(4.4, 4.4, light('#ffffff', 0.5, { map: dot }), p.x, p.y + 0.05, p.z);
     stage.add(icon, pool);
     return { icon, pool };
   });
@@ -94,6 +94,7 @@ export function buildPowerups(stage, sim, smoke) {
   });
   const slicks = Array.from({ length: POWER.oil.most }, (_, i) => {
     const slick = flat(6, 6, new THREE.MeshBasicMaterial({ map: puddle, transparent: true, depthWrite: false }), 0, 0, 0);
+    slick.rotation.order = 'YXZ';
     slick.rotation.z = i * 1.7;
     stage.add(slick);
     return slick;
@@ -108,10 +109,10 @@ export function buildPowerups(stage, sim, smoke) {
 
   let time = 0;
   return {
-    wave(x, z) {
+    wave(x, y, z) {
       const next = waves.reduce((a, b) => (b.age > a.age ? b : a));
       next.age = 0;
-      next.wave.position.set(x, 0.8, z);
+      next.wave.position.set(x, y + 0.8, z);
     },
     clear() { for (const w of waves) w.age = 9; },
     move(dt) {
@@ -122,21 +123,27 @@ export function buildPowerups(stage, sim, smoke) {
         icon.material.map = faces[p.kind];
         pool.material.color.set(ITEMS[p.kind].color);
         icon.scale.setScalar(2.1);
-        icon.position.y = 1.5 + (calm ? 0 : Math.sin(time * 3 + i) * 0.18);
+        icon.position.y = p.y + 1.5 + (calm ? 0 : Math.sin(time * 3 + i) * 0.18);
       });
       rockets.forEach((rocket, i) => {
         const m = sim.missiles[i];
         rocket.visible = Boolean(m);
         if (!m) return;
-        rocket.position.set(m.x, 0.8, m.z);
+        const y = sim.height(m.at) + 0.8;
+        rocket.position.set(m.x, y, m.z);
         rocket.rotation.y = m.heading;
-        if (Math.random() < dt * 40) smoke.puff(m.x - Math.sin(m.heading), 0.8, m.z - Math.cos(m.heading), 0.6);
+        if (Math.random() < dt * 40) smoke.puff(m.x - Math.sin(m.heading), y, m.z - Math.cos(m.heading), 0.6);
       });
       slicks.forEach((slick, i) => {
         const s = sim.slicks[i];
         slick.visible = Boolean(s);
         if (!s) return;
-        slick.position.set(s.x, 0.03 + i * 0.001, s.z);
+        slick.position.set(s.x, sim.height(s.at) + 0.03 + i * 0.001, s.z);
+        if (s.at) { // lie along the road, also on a ramp
+          const p = sim.track.list[s.at.index];
+          slick.rotation.y = Math.atan2(p.tx, p.tz);
+          slick.rotation.x = -Math.PI / 2 - Math.atan(sim.track.slope(s.at));
+        }
         slick.scale.setScalar(Math.min(1, 0.3 + s.age * 3));
         slick.material.opacity = Math.min(1, s.life / 2);
       });
@@ -173,12 +180,12 @@ export function buildTrails(scene) {
     clear() { for (const p of past) p.length = 0; color.fill(0); g.attributes.color.needsUpdate = true; },
     move(poses, racers, models, dt) {
       if (!dt) return;
-      poses.forEach(({ x, z, heading }, n) => {
+      poses.forEach(({ x, y, z, heading }, n) => {
         const { gear, car } = racers[n], { lamps, tail } = models[n], list = past[n];
         const hot = gear.boosting || gear.nitro > 0, fast = Math.min(1, Math.hypot(car.vx, car.vz) / 25);
         const fx = Math.sin(heading), fz = Math.cos(heading);
         for (const p of list) p.life -= dt / (hot ? 0.55 : 0.32);
-        list.unshift({ x: x + fx * lamps.back, z: z + fz * lamps.back, rx: -fz, rz: fx, life: 1 });
+        list.unshift({ y: y + tail.y, x: x + fx * lamps.back, z: z + fz * lamps.back, rx: -fz, rz: fx, life: 1 });
         while (list.length > LONG || list.at(-1).life <= 0) list.pop();
         c.set(hot ? AMBER : RED);
         for (let side = 0; side < 2; side++) for (let i = 0; i < LONG; i++) {
@@ -186,7 +193,7 @@ export function buildTrails(scene) {
           const glow = i < list.length ? p.life ** 1.5 * fast * (hot ? 0.9 : 0.45) : 0;
           for (let k = 0; k < 2; k++) {
             const w = off + (k ? WIDE : -WIDE);
-            pos.set([p.x + p.rx * w, tail.y, p.z + p.rz * w], at + k * 3);
+            pos.set([p.x + p.rx * w, p.y, p.z + p.rz * w], at + k * 3);
             color.set([c.r * glow, c.g * glow, c.b * glow], at + k * 3);
           }
         }
@@ -212,18 +219,18 @@ export function buildMarks(scene) {
   return {
     lift(wheel) { last[wheel] = null; },
     clear() { pos.fill(0); g.attributes.position.needsUpdate = true; last = []; },
-    draw(wheel, x, z) {
+    draw(wheel, x, y, z) {
       const old = last[wheel];
-      if (!old) { last[wheel] = { x, z }; return; }
+      if (!old) { last[wheel] = { x, y, z }; return; }
       const dx = x - old.x, dz = z - old.z, d = Math.hypot(dx, dz);
       if (d < 0.35) return;
       const nx = (-dz / d) * 0.14, nz = (dx / d) * 0.14;
       const a = old.a ?? [old.x + nx, old.z + nz], b = old.b ?? [old.x - nx, old.z - nz];
       const c = [x - nx, z - nz], e = [x + nx, z + nz];
-      pos.set([a[0], 0.03, a[1], b[0], 0.03, b[1], c[0], 0.03, c[1], e[0], 0.03, e[1]], next * 12);
+      pos.set([a[0], old.y + 0.03, a[1], b[0], old.y + 0.03, b[1], c[0], y + 0.03, c[1], e[0], y + 0.03, e[1]], next * 12);
       next = (next + 1) % MAX;
       g.attributes.position.needsUpdate = true;
-      last[wheel] = { x, z, a: e, b: c };
+      last[wheel] = { x, y, z, a: e, b: c };
     },
   };
 }

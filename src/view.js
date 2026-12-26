@@ -5,7 +5,7 @@ import { buildCar, reflections } from './cars.js';
 import { buildMarks, buildPowerups, buildShots, buildSmoke, buildTrails } from './effects.js';
 import { turnTo } from './math.js';
 import { NIGHT, calm, discard } from './paint.js';
-import { buildCity, buildFloor, buildRoad, buildThings, buildWalls } from './scenery.js';
+import { buildPlace, buildThings } from './scenery.js';
 
 const mix = (a, b, t) => a + (b - a) * t;
 
@@ -21,11 +21,14 @@ export function createView(canvas) {
   scene.add(sun);
 
   const reflect = reflections(renderer);
-  buildFloor(scene);
   const marks = buildMarks(scene);
   const smoke = buildSmoke(scene);
-  const moveShots = buildShots(scene), trails = buildTrails(scene), city = buildCity(scene);
-  let sim, stage, models = [], moveThings, powerups;
+  const moveShots = buildShots(scene), trails = buildTrails(scene);
+  let sim, stage, models = [], surround, moveThings, powerups;
+
+  // From above, a bridge would hide you while you drive under it. Then everything over this height is left out.
+  const lid = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e4);
+  renderer.clippingPlanes = [lid];
 
   const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 320);
   let mode = 'chase', parade = false, camYaw = 0, blend = 0, shake = 0, wide = 0;
@@ -50,8 +53,8 @@ export function createView(canvas) {
 
   function moveCar(model, car, pose, n, braking, dt) {
     const fx = Math.sin(pose.heading), fz = Math.cos(pose.heading);
-    model.car.position.set(pose.x, 0, pose.z);
-    model.car.rotation.y = pose.heading;
+    model.car.position.set(pose.x, pose.y, pose.z);
+    model.car.rotation.set(-pose.climb, pose.heading, 0);
     // The body leans away from the push, which is what makes the car look heavy.
     model.shell.rotation.x = THREE.MathUtils.clamp(-car.pull * 0.006, -0.06, 0.09);
     model.shell.rotation.z = THREE.MathUtils.clamp(-car.side * 0.008, -0.13, 0.13);
@@ -64,18 +67,19 @@ export function createView(canvas) {
     [-0.85, 0.85].forEach((side, i) => {
       if (!sliding) return marks.lift(n * 2 + i);
       const x = pose.x - fx * CAR.axle + fz * side, z = pose.z - fz * CAR.axle - fx * side;
-      marks.draw(n * 2 + i, x, z);
-      if (Math.random() < dt * 26) smoke.puff(x, 0.3, z);
+      marks.draw(n * 2 + i, x, pose.y, z);
+      if (Math.random() < dt * 26) smoke.puff(x, pose.y + 0.3, z);
     });
   }
 
-  function walkAround({ x, z, heading }) {
-    const turn = 0.95 + (calm ? 0 : Math.sin(performance.now() / 3200) * 0.45), tall = camera.aspect < 1;
+  function walkAround({ x, y, z, heading }) {
+    const tall = camera.aspect < 1, sway = calm ? 0 : Math.sin(performance.now() / 3200);
+    const turn = tall ? 0.6 + sway * 0.25 : 0.95 + sway * 0.45; // further away on a tall screen, so stay between the walls
     const far = tall ? 15 : 7.8, out = Math.sin(turn) * far, on = Math.cos(turn) * far;
     const fx = Math.sin(heading), fz = Math.cos(heading);
     camera.up.set(0, 1, 0);
-    camera.position.set(x + fx * on + fz * out, 1.7, z + fz * on - fx * out);
-    camera.lookAt(x, 0.65, z);
+    camera.position.set(x + fx * on + fz * out, y + 1.7, z + fz * on - fx * out);
+    camera.lookAt(x, y + 0.65, z);
     camera.fov = 42;
     // Leave room for the words: beside the car on a wide screen, below it on a tall one.
     const w = across, h = down;
@@ -98,11 +102,11 @@ export function createView(canvas) {
     const tall = camera.aspect < 1 ? 1 : 0;
 
     const back = mix(7.4, 9, wide) + tall * 2.5;
-    chaseAt.set(pose.x - cx * back, 3.3 + tall * 1.4, pose.z - cz * back);
-    lookChase.set(pose.x + cx * 5, 1.1, pose.z + cz * 5);
+    chaseAt.set(pose.x - cx * back, pose.y + 3.3 + tall * 1.4, pose.z - cz * back);
+    lookChase.set(pose.x + cx * 5, pose.y + 1.1 + Math.tan(pose.climb) * 5, pose.z + cz * 5);
     const high = 40 + wide * 8 + tall * 14;
-    topAt.set(pose.x - cx * 5, high, pose.z - cz * 5);
-    lookTop.set(pose.x + cx * 5, 0, pose.z + cz * 5);
+    topAt.set(pose.x - cx * 5, pose.y + high, pose.z - cz * 5);
+    lookTop.set(pose.x + cx * 5, pose.y, pose.z + cz * 5);
     camera.position.lerpVectors(chaseAt, topAt, blend);
     look.lerpVectors(lookChase, lookTop, blend);
     up.set(cx * blend, 1 - blend * 0.9, cz * blend).normalize();
@@ -126,9 +130,9 @@ export function createView(canvas) {
     renderer,
     toggle() { mode = mode === 'chase' ? 'top' : 'chase'; return mode; },
     jolt(size) { if (!calm) shake = Math.min(0.7, shake + size * 0.05); },
-    burst(x, z) { for (let i = 0; i < 10; i++) smoke.puff(x, 0.8, z, 4); },
-    spark(x, z) { for (let i = 0; i < 4; i++) smoke.puff(x, 0.8, z, 2.5); },
-    wave(x, z) { powerups.wave(x, z); },
+    burst(x, y, z) { for (let i = 0; i < 10; i++) smoke.puff(x, y + 0.8, z, 4); },
+    spark(x, y, z) { for (let i = 0; i < 4; i++) smoke.puff(x, y + 0.8, z, 2.5); },
+    wave(x, y, z) { powerups.wave(x, y, z); },
     restart() { camYaw = sim.car.heading; marks.clear(); trails.clear(); powerups.clear(); },
 
     // On the start screen the camera walks around your car instead of following it.
@@ -154,8 +158,7 @@ export function createView(canvas) {
       }
       stage = new THREE.Group();
       scene.add(stage);
-      if (sim.place === 'track') buildRoad(stage);
-      else buildWalls(stage);
+      surround = buildPlace(stage, sim);
       moveThings = buildThings(stage, sim.things);
       powerups = buildPowerups(stage, sim, smoke);
       this.dress();
@@ -173,17 +176,18 @@ export function createView(canvas) {
         const size = gear.nitro ? 1.2 : 1;
         if (flames.visible) flames.scale.set(size, size, size * (0.75 + Math.random() * 0.5));
         bubble.visible = gear.shield;
-        if (gear.jam && Math.random() < dt * 30) smoke.puff(poses[n].x, 1, poses[n].z, 2);
+        if (gear.jam && Math.random() < dt * 30) smoke.puff(poses[n].x, poses[n].y + 1, poses[n].z, 2);
         // Blink while nothing can hit this car
         body.visible = !gear.safe || calm || Math.floor(gear.safe * 12) % 3 > 0;
       });
-      moveShots(sim.shots);
+      moveShots(sim);
       powerups.move(dt);
       trails.move(poses, sim.racers, models, dt);
-      city.position.x = pose.x;
-      city.position.z = pose.z;
+      surround(pose, dt);
       smoke.move(dt);
       moveThings();
+      const under = blend > 0.5 && sim.track?.list[sim.racers[0].at.index].deck === 2;
+      lid.constant = under ? 4.6 : 1e4;
       follow(pose, dt);
       renderer.render(scene, camera);
     },

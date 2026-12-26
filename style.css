@@ -23,7 +23,7 @@ body {
 button { font: inherit; color: inherit; cursor: pointer; touch-action: none; }
 button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 
-#hud { position: absolute; inset: 0; pointer-events: none; text-shadow: 0 0 6px #05080f, 0 0 2px #05080f; }
+#hud { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 300px 220px at 0 0, #05080fc0, #05080f00); text-shadow: 0 0 6px #05080f, 0 0 2px #05080f; }
 #speed { position: absolute; left: var(--left); top: var(--top); font-size: 15px; }
 #speed b { font-size: 40px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
 #drift { position: absolute; left: 0; right: 0; top: calc(var(--top) + 52px); text-align: center; }
@@ -40,7 +40,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 #race span { display: block; }
 #call { position: absolute; left: 0; right: 0; top: 26%; text-align: center; font-size: clamp(56px, 16vh, 120px); font-weight: 700; line-height: 1; text-shadow: 0 0 24px #05080f; }
 #call.small { font-size: 34px; color: var(--hot); }
-#map { position: absolute; right: var(--right); top: calc(var(--top) + 54px); width: 118px; height: 88px; }
+#map { position: absolute; right: var(--right); top: calc(var(--top) + 54px); width: 118px; height: 88px; border-radius: 12px; background: #05080f90; }
 #pair p { margin: 0; font-size: 15px; }
 #pair b { letter-spacing: .12em; }
 #qr { width: min(240px, 38vh); aspect-ratio: 1; margin: 0 auto; border-radius: 12px; background: #fff; overflow: hidden; }
@@ -95,9 +95,10 @@ h1 { margin: 0 0 8px; font-size: clamp(36px, 9vw, 60px); line-height: 1; font-we
 #go, #free, #joystick { margin-top: 6px; }
 #go, #free { margin-right: 10px; }
 #start { background: linear-gradient(#05080f00 45%, #05080fd0 100%), linear-gradient(90deg, #05080fc0, #05080f00 55%); }
-#garage { display: flex; gap: 8px; margin: 0 0 12px; }
-#garage button { min-height: 48px; min-width: 48px; padding: 0; }
-#garage #car { width: 150px; font-weight: 600; }
+#choose { display: grid; gap: 10px; margin: 0 0 12px; }
+.pick { display: flex; gap: 8px; }
+.pick button { min-height: 48px; min-width: 48px; padding: 0; }
+#car, #mapName { width: 150px; font-weight: 600; }
 details { margin-top: 12px; font-size: 15px; }
 summary { cursor: pointer; padding: 6px 0; }
 a { color: var(--cyan); }
@@ -111,6 +112,8 @@ a { color: var(--cyan); }
   #drift { top: var(--top); }
   #map { top: var(--top); right: calc(var(--right) + 200px); }
   #touch { --pad: 80px; }
+  #start h1 { font-size: 34px; }
+  #start h1 + p { display: none; }
   #results > div { gap: 6px; }
   #results h2 { font-size: 30px; }
   #results button { min-height: 44px !important; }

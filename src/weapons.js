@@ -1,6 +1,6 @@
 // Boost and the gun. Both work on top of the car, so how it drives stays the same.
 import { solid } from './arena.js';
-import { TRACK, ROAD } from './track.js';
+import { ROAD } from './track.js';
 import { CAR } from './car.js';
 import { clamp } from './math.js';
 
@@ -25,12 +25,12 @@ export const GUN = {
 
 export const armed = () => ({ boost: 0.5, boosting: false, reload: 0, safe: 0, mercy: 0, spent: false, item: null, held: 0, pressed: false, nitro: 0, shield: false, jam: 0, slide: 0 });
 
-export function createWeapons({ place, racers, things }, hear) {
+export function createWeapons({ track, racers, things }, hear) {
   const shots = [];
 
   const offRoad = (s) => {
-    if (place === 'track') {
-      s.at = TRACK.locate(s.x, s.z, s.at.index);
+    if (track) {
+      s.at = track.locate(s.x, s.z, s.at.index);
       return Math.abs(s.at.side) > ROAD - 0.2;
     }
     return solid(s.x, s.z);
@@ -121,7 +121,7 @@ export function createWeapons({ place, racers, things }, hear) {
         let gone = s.life <= 0;
         if (!gone && offRoad(s)) { gone = true; hear('spark', s); }
         for (const r of gone ? [] : racers) {
-          if (r === s.by) continue;
+          if (r === s.by || track?.apart(r.at, s.at)) continue;
           const { d, right } = miss(s, r.car.body.translation(), dt);
           if (d > GUN.reach) continue;
           gone = true;

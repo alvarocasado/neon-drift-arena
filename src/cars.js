@@ -182,6 +182,7 @@ function buildBody(id, reflect) {
 // A whole car, ready to drive: the vehicle, its glow and shadow on the road, flames and shield.
 export function buildCar(id, reflect) {
   const car = new THREE.Group();
+  car.rotation.order = 'YXZ'; // turn first, then tip up or down a ramp
   const neon = VEHICLES[id].color, { shell, wheels, brake, radius, lamps, tail } = buildBody(id, reflect);
   car.add(shell, ...wheels.map(({ w }) => w));
 

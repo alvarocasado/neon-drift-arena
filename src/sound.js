@@ -146,7 +146,7 @@ export function createSound() {
       if (near) rival(50 + revs(Math.min(60, Math.hypot(near.car.vx, near.car.vz))) * 140, 700, 0.09 * (1 - gap / 60));
       else rival(60, 200, 0);
 
-      const now = sim.place === 'track' ? Math.max(0, Math.ceil(-sim.clock)) : 0;
+      const now = sim.track ? Math.max(0, Math.ceil(-sim.clock)) : 0;
       if (now !== second) {
         if (now && now < 4) tone(440, 441, 0.16, 0.3, 'triangle');
         else if (!now && second < 4) tone(880, 882, 0.5, 0.35, 'triangle');
