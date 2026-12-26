@@ -11,10 +11,10 @@ const TRACK = trackOf('city');
 const idle = { steer: 0, throttle: 0, brake: 0 };
 const onRoad = (sim) => sim.racers.every((r) => Math.abs(r.at.side) < ROAD + 0.3);
 
-// Runs one race with a driver of the given skill in your seat, until you and everyone else finish.
 // The same power-ups in every run, so a lucky missile can't decide a test.
 const luck = (seed = 7919) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
+// Runs one race with a driver of the given skill in your seat, until you and everyone else finish.
 function race(sim, corner, seconds = 260) {
   const me = createDriver({ track: TRACK, corner, lane: 0 });
   sim.reset();
