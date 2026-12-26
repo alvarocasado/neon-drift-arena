@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 
 const root = new URL('../', import.meta.url);
@@ -22,5 +23,17 @@ test('every import is used, and every id the scripts ask for is on the page', ()
       }
     }
     for (const [, id] of code.matchAll(/\$\('(\w+)'\)/g)) assert.ok(pages.includes(`id="${id}"`), `${path} asks for #${id}`);
+  }
+});
+
+test('the pages only run scripts from here', () => {
+  for (const path of ['index.html', 'joystick/index.html']) {
+    const page = read(path), policy = page.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/)?.[1] ?? '', scripts = policy.match(/script-src ([^;]*)/)?.[1] ?? '';
+    assert.ok(scripts && !/unsafe-(inline|eval)'/.test(scripts.replace("'wasm-unsafe-eval'", '')), `${path} has no strict script-src`);
+    assert.doesNotMatch(page, /<[^>]+\son\w+=/, `${path} has a script inside a tag, which the browser won't run`);
+    for (const [, code] of page.matchAll(/<script>(.*?)<\/script>/gs)) {
+      const hash = `'sha256-${createHash('sha256').update(code).digest('base64')}'`;
+      assert.ok(scripts.includes(hash), `The script inside ${path} changed. Put ${hash} in its Content-Security-Policy.`);
+    }
   }
 });

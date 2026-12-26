@@ -4,10 +4,11 @@ export const ROOM = 'neon-drift-arena-';
 export const PARTY = 'neon-drift-friends-';
 export const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ'; // no I, L or O, which look like other things
 export const CODE = 5;
-export const cleanCode = (text) => [...String(text ?? '').toUpperCase()].filter((c) => LETTERS.includes(c)).join('').slice(0, CODE);
+export const LONG = 12; // for a link that nobody has to type, so it can't be guessed
+export const cleanCode = (text, length = CODE) => [...String(text ?? '').slice(0, 99).toUpperCase()].filter((c) => LETTERS.includes(c)).join('').slice(0, length);
 
 // Keep the same code through a reload, so whoever was connected finds the way back.
-export const newCode = () => Array.from(crypto.getRandomValues(new Uint32Array(CODE)), (n) => LETTERS[n % LETTERS.length]).join('');
+export const newCode = (length = CODE) => Array.from(crypto.getRandomValues(new Uint32Array(length)), (n) => LETTERS[n % LETTERS.length]).join('');
 
 export function drawQr(box, text) {
   const qr = window.qrcode(0, 'M');
@@ -26,4 +27,7 @@ export const loadScript = (src) => (loading[src] ??= new Promise((done, fail) =>
 // Tests run their own meeting point: localhost/?ps=<port>
 const port = location.hostname === 'localhost' && new URLSearchParams(location.search).get('ps');
 export const testPort = port || null;
-export const peerOptions = port ? { host: 'localhost', port: +port, path: '/', secure: false, debug: 0 } : { debug: 0 };
+// We only ever send JSON. PeerJS lets the other side choose, and in its other forms it keeps unfinished messages in memory
+// without end, so those are taken out and such a connection is never made. The last one is a name that every object has.
+const serializers = { binary: undefined, 'binary-utf8': undefined, raw: undefined, default: undefined, constructor: undefined };
+export const peerOptions = { debug: 0, serializers, ...(port && { host: 'localhost', port: +port, path: '/', secure: false }) };

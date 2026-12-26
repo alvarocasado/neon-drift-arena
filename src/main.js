@@ -135,7 +135,7 @@ async function boot() {
     startAgain();
     show('driving');
   };
-  const leave = () => { party.leave(); location.href = location.pathname; };
+  const leave = () => { party.leave(); location.href = location.href.split(/[?#]/)[0]; };
   const exit = () => {
     if (party.guest) return leave();
     goTo(where[modes.item.id]);

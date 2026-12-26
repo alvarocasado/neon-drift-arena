@@ -3,7 +3,7 @@
 import { ITEMS } from './powerups.js';
 import { STEP } from './sim.js';
 import { moveCar, readHeading } from './car.js';
-import { turnTo } from './math.js';
+import { clamp, turnTo } from './math.js';
 
 const KINDS = Object.keys(ITEMS);
 const GEAR = ['boost', 'safe', 'nitro', 'jam', 'slide', 'held'], SCORE = ['health', 'out', 'score', 'falls', 'dealt', 'goals', 'total', 'lapStart', 'bestLap', 'finish', 'laps'];
@@ -18,6 +18,47 @@ export const packInput = ({ steer, throttle, brake, boost, fire, use }) => [cut(
 export function readInput(list) {
   const [steer, throttle, brake, boost, fire, use] = Array.isArray(list) ? list.map((n) => (Number.isFinite(n) ? Math.min(1, Math.max(-1, n)) : 0)) : [];
   return { steer: steer ?? 0, throttle: Math.max(0, throttle ?? 0), brake: Math.max(0, brake ?? 0), boost: boost === 1, fire: fire === 1, use: use === 1 };
+}
+
+// Anyone can send someone a link to join, so a friend's device checks all it is told before using it. Numbers are kept
+// within bounds, because the physics breaks on others, and what doesn't have the right shape is left out.
+const NEEDS_RACER = ['hit', 'block', 'shot', 'ram', 'out', 'back', 'use', 'jam', 'pick', 'slip'], OTHERS = ['spark', 'burst', 'kick', 'goal', 'kickoff'];
+const num = (n, most = 1e9) => (Number.isFinite(n) ? clamp(n, -most, most) : 0);
+const nums = (list, length, most) => Array.from({ length }, (_, i) => num(list[i], most));
+const rows = (list, most) => (Array.isArray(list) ? list.slice(0, most).filter(Array.isArray) : []);
+const place = (x, z) => [num(x, 1000), num(z, 1000)];
+function upright(list) { // a rotation has length 1
+  const q = nums(list, 4, 1), size = Math.hypot(...q);
+  return size > 0.5 ? q.map((n) => n / size) : [0, 0, 0, 1];
+}
+
+// How a game starts: who drives which seat, which of them is this device, and in what cars.
+export function readRound({ round, seat, humans, cars }, isCar) {
+  if (!Number.isInteger(round) || !Array.isArray(humans) || humans.length > 4 || !Number.isInteger(seat) || seat < 1 || seat >= humans.length) return null;
+  if (!Array.isArray(cars) || cars.length !== 4 || !cars.every((pair) => Array.isArray(pair) && pair.length === 2 && pair.every(isCar))) return null;
+  return { seat, humans: humans.map(Boolean), cars };
+}
+
+// One picture of the game, made safe for this copy of it. Null when it can't be one.
+export function readGame(m, sim) {
+  const count = sim.bySeat.length, seated = (n) => Number.isInteger(n) && n >= 0 && n < count;
+  if (!m || !Number.isFinite(m.s) || !Array.isArray(m.r) || m.r.length !== count || !m.r.every((r) => Array.isArray(r) && r.slice(0, 5).filter(Array.isArray).length === 5)) return null;
+  if (sim.match && !(Array.isArray(m.g) && Array.isArray(m.g[0]) && Array.isArray(m.l))) return null;
+  return {
+    s: num(m.s), c: num(m.c, 1e5),
+    r: m.r.map(([spot, input, gear, extra, score, ack]) => [[...place(spot[0], spot[1]), ...nums(spot.slice(2), 4, 1000)], input, nums(gear, GEAR.length, 1000),
+      nums(extra, 2), nums(score, SCORE.length), Array.isArray(ack) ? nums(ack, 2) : 0]),
+    p: Array.isArray(m.p) ? m.p.slice(0, sim.pickups.length).map((kind) => (Number.isInteger(kind) && kind < KINDS.length ? kind : -1)) : [],
+    b: rows(m.b, 100).filter((s) => seated(s[4])).map((s) => [...place(s[0], s[1]), num(s[2], 1000), num(s[3], 1000), s[4]]),
+    m: rows(m.m, 100).filter((s) => seated(s[3])).map((s) => [...place(s[0], s[1]), num(s[2], 1000), s[3], seated(s[4]) ? s[4] : -1]),
+    o: rows(m.o, 100).map((s) => [...place(s[0], s[1]), num(s[2], 1000), num(s[3], 1000)]),
+    f: m.f,
+    g: sim.match ? [nums(m.g[0], 2, 1000), ...nums(m.g.slice(1), 7, 1000)] : 0,
+    l: sim.match ? [...nums(m.l, 9, 1000), ...upright(m.l.slice(9))] : 0,
+    t: rows(m.t, 20).filter(([n]) => Number.isInteger(n)).map((t) => [t[0], ...nums(t.slice(1), 3, 1e5), ...upright(t.slice(4)), ...nums(t.slice(8), 3, 1e5)]),
+    e: rows(m.e, 300).filter(([id, kind, , , , racer, , , , team]) => Number.isFinite(id) && (NEEDS_RACER.includes(kind) ? seated(racer) : OTHERS.includes(kind)) && (kind !== 'goal' || team === 0 || team === 1))
+      .map(([id, kind, x, y, z, racer, by, item, size, team, at]) => [id, kind, ...nums([x, y, z], 3, 1000), racer, by, KINDS.includes(item) ? item : 0, num(size, 1000), team, num(at)]),
+  };
 }
 
 // The device that runs the game. steps counts them, and every friend's controls are remembered with the step they arrived at.
@@ -90,8 +131,9 @@ export function createGuest(sim) {
     stepped() { past[steps++ % PAST] = { step: steps - 1, ...where(you) }; },
 
     // Returns the racers that jumped, by their place in sim.racers.
-    follow(m) {
-      if (!(m?.s > newest)) return [];
+    follow(told) {
+      const m = told?.s > newest ? readGame(told, sim) : null;
+      if (!m) return [];
       newest = m.s;
       const jumped = [];
       const mine = m.r[you.seat]?.[5];

@@ -76,12 +76,14 @@ There is no build step. Serve the folder with any static server, for example `py
 - `src/sim.js`: the game and race rules without any drawing
 - `src/party.js`: friends who join from their own devices: the invitation, who sits where, and what is sent when. Raise `VERSION` there when the messages change.
 - `src/net.js`: packs the game for the friends' devices, and keeps their copies in line with it. A friend's own car answers at once and is nudged to where the game has it.
+- Anyone can send a link with a code in it, so nothing that arrives from another device is trusted: `readRound` and `readGame` in `src/net.js` check what a friend's device is told, `readInput` what it sends. A new field in a message needs a check there too.
+- The first lines of both pages list where scripts and connections may come from (a content security policy). After changing the script inside `index.html`, run the tests: they give the new `sha256` to put there.
 - `src/hud.js`: what you see while driving, the results and your best scores
 - `src/menu.js`: the carousels in the menu and what is drawn on their cards. The steps of the menu are in `src/main.js`.
 - `src/view.js`: puts the picture together, and both cameras. `src/scenery.js` has the roads, the bridge and the city, `src/beach.js` Miami Beach at night with its made-up hotels, `src/effects.js` what comes and goes (shots, trails, smoke, power-ups), and `src/paint.js` the colours and glowing materials they share.
 - `src/math.js`, `src/page.js`: small helpers
 - `src/input.js`: touch and keyboard
-- `src/remote.js` and `joystick/`: the game's end and the phones' end of the joystick. `MOST` in `src/remote.js` is how many phones can play. `src/link.js` is what they share.
+- `src/remote.js` and `joystick/`: the game's end and the phones' end of the joystick. `MOST` in `src/remote.js` is how many phones can play. `src/link.js` is what they share, and `src/screen.js` checks what a phone is told to show.
 - `sw.js`: offline copy. Add new files to its list.
 - `vendor/`: Three.js 0.188.0 (MIT), Rapier 0.21.0 (Apache 2.0), PeerJS (MIT) and qrcode-generator (MIT)
 

@@ -1,9 +1,9 @@
 // Friends who play along from their own devices. One device invites and runs the game, up to three others join by its link.
 // Everything is sent as it is now, many times a second, so a message that gets lost doesn't matter.
 import { ARENAS } from './arenas.js';
-import { CODE, PARTY, cleanCode, drawQr, loadScript, newCode, peerOptions, testPort } from './link.js';
+import { LONG, PARTY, cleanCode, drawQr, loadScript, newCode, peerOptions, testPort } from './link.js';
 import { MAPS } from './maps.js';
-import { createGuest, createHost, packInput } from './net.js';
+import { createGuest, createHost, packInput, readRound } from './net.js';
 import { $, tab } from './page.js';
 import { CARS } from './vehicles.js';
 
@@ -13,14 +13,15 @@ const MOST = 3;          // friends
 const EACH = 1000 / 31;  // ms between two pictures of the game
 const CALM = 250;        // and between two signs of life when nobody drives
 const SILENCE = 4000;    // ms without a word before someone counts as gone
+const BEHIND = 60;       // pictures of the game a friend's device keeps while it can't show them
 const PLACES = ['arena', 'pitch', ...MAPS.map(({ id }) => id), ...ARENAS.map(({ id }) => id)];
 const isCar = (n) => Number.isInteger(n) && n >= 0 && n < CARS.length;
 
 // onFriends: someone came or went. The others are for a friend's device: onStatus says how it stands before a game,
 // onRound starts one, and onMode follows the other device to the menu, into a pause and back.
 export function createParty({ onFriends, onStatus, onRound, onMode }) {
-  const joining = cleanCode(new URLSearchParams(location.search).get('join'));
-  const party = { guest: joining.length === CODE, size: 0, car: 0, cars: [], invite, join, leave, gather, begin, now, stepped, tell, follow, send };
+  const joining = cleanCode(new URLSearchParams(location.search).get('join'), LONG);
+  const party = { guest: joining.length === LONG, size: 0, car: 0, cars: [], invite, join, leave, gather, begin, now, stepped, tell, follow, send };
   let peer = null, code = '', mode = 'menu', net = null, sent = 0;
 
   // The device that invites
@@ -48,7 +49,7 @@ export function createParty({ onFriends, onStatus, onRound, onMode }) {
 
   function meet() {
     code ||= tab.get(CODE_KEY) ?? '';
-    if (code.length !== CODE) code = newCode();
+    if (code.length !== LONG) code = newCode(LONG);
     tab.set(CODE_KEY, code);
     const p = peer = new window.Peer(PARTY + code, peerOptions);
     p.on('open', () => {
@@ -80,11 +81,12 @@ export function createParty({ onFriends, onStatus, onRound, onMode }) {
   };
 
   function hear(c, m) {
-    if (!m || typeof m !== 'object' || typeof m.id !== 'string') return;
+    if (!m || typeof m !== 'object' || typeof m.id !== 'string' || m.id.length > 40) return;
     let f = friends.find((o) => o.id === m.id);
     if (m.v !== VERSION) return c.send({ v: VERSION });
     if (m.bye) return f && lose(f);
     if (!f) {
+      if (friends.some((o) => o.c === c)) return; // one connection is one friend
       if (friends.length >= MOST) return c.send({ v: VERSION, full: true });
       f = { id: m.id, c, car: 0 };
       friends.push(f);
@@ -123,7 +125,7 @@ export function createParty({ onFriends, onStatus, onRound, onMode }) {
   }
 
   // A friend's device
-  let host = null, heard = 0, inbox = [], current = null, me = '';
+  let host = null, heard = 0, inbox = [], current = null, began = -1e9, me = '';
   async function join() {
     me = tab.get(ME_KEY) ?? newCode() + newCode();
     tab.set(ME_KEY, me);
@@ -175,14 +177,17 @@ export function createParty({ onFriends, onStatus, onRound, onMode }) {
       return onMode('menu');
     }
     if (m.round !== current) {
-      if (!PLACES.includes(m.place) || !Array.isArray(m.humans) || !Array.isArray(m.cars) || !m.cars.every((pair) => pair.every?.(isCar))) return;
+      const next = PLACES.includes(m.place) && readRound(m, isCar);
+      if (!next || heard - began < 1000) return; // building a place takes a while, so not many times a second
+      began = heard;
       current = m.round;
       inbox = [];
-      party.cars = m.cars;
-      onRound(m.place, { humans: m.humans, seat: m.seat, ghost: true });
+      party.cars = next.cars;
+      onRound(m.place, { humans: next.humans, seat: next.seat, ghost: true });
     }
     if (m.game) inbox.push(m.game);
-    say(m.mode);
+    if (inbox.length > BEHIND) inbox.shift();
+    if (m.mode === 'driving' || m.mode === 'paused') say(m.mode);
   }
 
   // Both sides
