@@ -21,6 +21,13 @@ export function createView(canvas) {
   scene.add(sun);
 
   const reflect = reflections(renderer);
+
+  // Where the pictures of the vehicles for the menu are taken
+  const studio = new THREE.Scene(), showroom = {}, lens = new THREE.PerspectiveCamera(16, 1, 0.3, 40);
+  studio.background = scene.background;
+  studio.add(new THREE.HemisphereLight('#dff6ff', '#1c2a44', 0.9), sun.clone());
+  lens.position.set(0, 3.4, 11.5);
+  lens.lookAt(0, 0.45, 0);
   const marks = buildMarks(scene);
   const smoke = buildSmoke(scene);
   const moveShots = buildShots(scene), trails = buildTrails(scene);
@@ -31,7 +38,7 @@ export function createView(canvas) {
   renderer.clippingPlanes = [lid];
 
   const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 320);
-  let mode = 'chase', shot = '', camYaw = 0, blend = 0, shake = 0, wide = 0;
+  let mode = 'chase', parade = false, camYaw = 0, blend = 0, shake = 0, wide = 0;
   let ratio = Math.min(devicePixelRatio || 1, 2), slow = 0;
 
   let across = 0, down = 0;
@@ -72,20 +79,6 @@ export function createView(canvas) {
     });
   }
 
-  function walkAround({ x, y, z, heading }) {
-    const tall = camera.aspect < 1, sway = calm ? 0 : Math.sin(performance.now() / 3200);
-    const turn = tall ? 0.6 + sway * 0.25 : 0.95 + sway * 0.45; // further away on a tall screen, so stay between the walls
-    const far = tall ? 15 : 7.8, out = Math.sin(turn) * far, on = Math.cos(turn) * far;
-    const fx = Math.sin(heading), fz = Math.cos(heading);
-    camera.up.set(0, 1, 0);
-    camera.position.set(x + fx * on + fz * out, y + 1.7, z + fz * on - fx * out);
-    camera.lookAt(x, y + 0.65, z);
-    camera.fov = 42;
-    // Leave room for the words: beside the car on a wide screen, below it on a tall one.
-    const w = across, h = down;
-    camera.setViewOffset(w, h, tall ? 0 : -w * 0.2, tall ? h * 0.2 : -h * 0.02, w, h);
-  }
-
   // Over the start, looking slowly left and right, to show the place itself.
   function lookAround({ x, y, z, heading }) {
     const tall = camera.aspect < 1, turn = heading + (calm ? 0 : Math.sin(performance.now() / 4500) * 0.5);
@@ -104,9 +97,9 @@ export function createView(canvas) {
     camYaw += turnTo(camYaw, pose.heading + slide * 0.55) * (1 - Math.exp(-dt * (mode === 'top' ? 2.6 : 5.5)));
     blend += ((mode === 'top' ? 1 : 0) - blend) * (1 - Math.exp(-dt * 6));
     wide += (Math.min(1, speed / 36) - wide) * (1 - Math.exp(-dt * 3));
-    if (shot) {
-      models.forEach(({ car: other }, n) => { if (n || shot === 'place') other.visible = false; }); // they would block the view
-      if (shot === 'place') lookAround(pose); else walkAround(pose);
+    if (parade) {
+      for (const { car: other } of models) other.visible = false; // they would block the view
+      lookAround(pose);
       return;
     }
     const cx = Math.sin(camYaw), cz = Math.cos(camYaw);
@@ -156,8 +149,26 @@ export function createView(canvas) {
     },
     restart() { camYaw = sim.car.heading; marks.clear(); trails.clear(); powerups.clear(); },
 
-    // In the menu the camera shows your 'car' or the 'place' instead of following you.
-    show(what) { shot = what; if (!shot) camera.clearViewOffset(); },
+    // In the menu the camera shows the place instead of following you.
+    show(on) { parade = on; if (!on) camera.clearViewOffset(); },
+
+    // Draw one vehicle by itself, turned this far, on a canvas in the page.
+    portrait(paper, vehicle, turn) {
+      const w = paper.clientWidth, h = paper.clientHeight;
+      if (!w || h > down || w > across) return;
+      const W = Math.round(w * ratio), H = Math.round(h * ratio);
+      if (paper.width !== W || paper.height !== H) { paper.width = W; paper.height = H; }
+      const { car } = (showroom[vehicle] ??= buildCar(vehicle, reflect));
+      car.rotation.y = turn;
+      studio.add(car);
+      lens.aspect = w / h;
+      lens.updateProjectionMatrix();
+      renderer.setViewport(0, 0, w, h);
+      renderer.render(studio, lens);
+      renderer.setViewport(0, 0, across, down);
+      studio.remove(car);
+      paper.getContext('2d').drawImage(canvas, 0, canvas.height - H, W, H, 0, 0, W, H);
+    },
 
     // Give every racer a new car of the vehicle it picked.
     dress() {
@@ -211,7 +222,7 @@ export function createView(canvas) {
       const under = blend > 0.5 && sim.track?.list[sim.racers[0].at.index].deck === 2;
       lid.constant = under ? 4.6 : 1e4;
       follow(pose, dt);
-      moveHealth?.(poses, camera, !shot);
+      moveHealth?.(poses, camera, !parade);
       renderer.render(scene, camera);
     },
 
