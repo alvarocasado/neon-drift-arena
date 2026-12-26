@@ -7,7 +7,7 @@ const FILES = [
   './', 'style.css', 'manifest.webmanifest',
   'src/main.js', 'src/sim.js', 'src/car.js', 'src/arena.js', 'src/arenas.js', 'src/ball.js', 'src/net.js', 'src/party.js', 'src/football.js', 'src/kicker.js', 'src/track.js', 'src/maps.js', 'src/driver.js', 'src/fight.js', 'src/hunter.js', 'src/weapons.js', 'src/powerups.js',
   'src/view.js', 'src/scenery.js', 'src/beach.js', 'src/stages.js', 'src/effects.js', 'src/cars.js', 'src/vehicles.js', 'src/paint.js',
-  'src/hud.js', 'src/menu.js', 'src/input.js', 'src/remote.js', 'src/link.js', 'src/awake.js', 'src/sound.js', 'src/math.js', 'src/page.js',
+  'src/hud.js', 'src/menu.js', 'src/input.js', 'src/remote.js', 'src/link.js', 'src/awake.js', 'src/sound.js', 'src/math.js', 'src/page.js', 'src/screen.js',
   'joystick/', 'joystick/phone.js',
   'vendor/three.module.js', 'vendor/three.core.js', 'vendor/rapier.mjs', 'vendor/peerjs.min.js', 'vendor/qrcode.js',
   'icons/icon-192.png', 'icons/icon-512.png',

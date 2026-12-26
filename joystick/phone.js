@@ -3,6 +3,7 @@ import { createThumbs, blockZoom, onPress } from '../src/input.js';
 import { keepAwake } from '../src/awake.js';
 import { ROOM, CODE, cleanCode, loadScript, newCode, peerOptions } from '../src/link.js';
 import { $, tab } from '../src/page.js';
+import { readScreen, text } from '../src/screen.js';
 
 let code = cleanCode(new URLSearchParams(location.search).get('s'));
 let peer = null, game = null, heard = 0, count = 0, sent = 0, soon = 0, misses = 0, over = false, screen = null, fresh = 0;
@@ -30,17 +31,17 @@ function draw() {
   const linked = game?.open && screen, driving = Boolean(linked && screen.driving);
   if ($('touch').hidden === driving) { $('touch').hidden = !driving; thumbs.release(); }
   $('panel').hidden = driving;
-  $('who').textContent = driving ? screen.who ?? '' : '';
-  $('who').style.color = (driving && screen.color) || '';
+  $('who').textContent = driving ? screen.who : '';
+  $('who').style.color = driving ? screen.color : '';
   $('join').hidden = code.length === CODE && !over;
   $('title').textContent = (linked && screen.title) || 'Neon Drift';
-  $('note').textContent = linked ? (screen.note || screen.title ? screen.note ?? '' : 'Connected. Look at the big screen.')
+  $('note').textContent = linked ? (screen.note || screen.title ? screen.note : 'Connected. Look at the big screen.')
     : over ? 'This game has all the phones it can take.'
       : code.length !== CODE ? 'Type the code from the big screen.'
         : misses > 2 ? `Can't reach the game ${code}. Keep it open on the big screen, and put both devices on the same wifi.`
           : 'Connecting';
-  const make = ([id, text], i) => {
-    const button = Object.assign(document.createElement('button'), { type: 'button', textContent: text });
+  const make = ([id, name], i) => {
+    const button = Object.assign(document.createElement('button'), { type: 'button', textContent: name });
     if (!driving && i === 0) button.className = 'main';
     onPress(button, () => { if (game?.open && performance.now() - fresh > 300) game.send({ press: id }); });
     return button;
@@ -65,12 +66,13 @@ async function connect() {
       if (c !== game) return;
       heard = performance.now();
       if (m.ping !== undefined) c.send({ pong: m.ping });
-      if (typeof m.held === 'string') { $('use').textContent = m.held || 'Item'; $('use').classList.toggle('empty', !m.held); }
-      if (m.screen) {
+      if (typeof m.held === 'string') { $('use').textContent = text(m.held, 12) || 'Item'; $('use').classList.toggle('empty', !m.held); }
+      const next = readScreen(m.screen);
+      if (next) {
         // One tap must not also press a new button that turns up under the finger.
         const ids = (from) => String(from?.buttons.map(([id]) => id));
-        if (ids(m.screen) !== ids(screen)) fresh = performance.now();
-        screen = m.screen;
+        if (ids(next) !== ids(screen)) fresh = performance.now();
+        screen = next;
         draw();
       }
       if (m.full) { over = true; peer.destroy(); game = null; draw(); }

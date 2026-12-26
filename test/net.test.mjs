@@ -5,7 +5,10 @@ import { createSim, STEP } from '../src/sim.js';
 import { createDriver } from '../src/driver.js';
 import { createHunter } from '../src/hunter.js';
 import { createKicker } from '../src/kicker.js';
-import { createGuest, createHost, packInput, readInput } from '../src/net.js';
+import { createGuest, createHost, packInput, readGame, readInput, readRound } from '../src/net.js';
+import { readScreen } from '../src/screen.js';
+import { MAPS } from '../src/maps.js';
+import { ARENAS } from '../src/arenas.js';
 
 await RAPIER.init();
 const idle = { steer: 0, throttle: 0, brake: 0 };
@@ -83,4 +86,64 @@ test('nonsense from another device is harmless', () => {
     const { steer, throttle, brake } = readInput(bad);
     for (const n of [steer, throttle, brake]) assert.ok(Number.isFinite(n) && Math.abs(n) <= 1);
   }
+});
+
+// Every number that is told is the same after the check, give or take the rounding of a rotation.
+const close = (a, b) => (Array.isArray(a) ? Array.isArray(b) && a.length === b.length && a.every((v, i) => close(v, b[i]))
+  : a && typeof a === 'object' ? Object.keys(a).every((key) => close(a[key], b[key])) : a === b || Math.abs(a - b) < 0.002);
+
+test('the check of what a friend is told leaves a real game as it is', () => {
+  for (const place of ['arena', 'pitch', ...MAPS.map(({ id }) => id), ...ARENAS.map(({ id }) => id)]) {
+    const game = createSim(RAPIER, place, luck(5), { humans: [true, true], seat: 0 }), host = createHost(game), one = brain(game);
+    for (let f = 0; f < 20 * 120; f++) {
+      game.step(game.clock < 0 || game.racers[0].out ? idle : one.drive(game.racers[0], game.racers.slice(1), STEP));
+      host.stepped();
+      for (const e of game.news.splice(0)) host.tell(e);
+      if (f % 40) continue;
+      const told = JSON.parse(JSON.stringify(host.pack())), read = readGame(told, game);
+      for (const key of Object.keys(told)) assert.ok(close(told[key], read[key]), `${place}, ${key}: ${JSON.stringify(told[key])} became ${JSON.stringify(read[key])}`);
+    }
+  }
+});
+
+test('a friend survives whatever the other device says', () => {
+  const random = luck(41), pick = (list) => list[Math.floor(random() * list.length)];
+  const junk = () => pick([null, undefined, NaN, Infinity, -1, 0.5, 99, 1e308, -1e308, 'x', '__proto__', 'length', true, {}, [], [[]], [null], Array(3).fill('y')]);
+  // Swap a few parts of a real message for junk, at any depth.
+  const spoil = (value, chance) => (random() < chance ? junk() : Array.isArray(value) ? value.map((v) => spoil(v, chance))
+    : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, v]) => [key, spoil(v, chance)])) : value);
+  for (const place of ['city', 'yard', 'pitch', 'arena']) {
+    const humans = [true, true], game = createSim(RAPIER, place, luck(5), { humans, seat: 0 }), copy = createSim(RAPIER, place, luck(6), { humans, seat: 1, ghost: true });
+    const host = createHost(game), guest = createGuest(copy);
+    for (const bad of [junk(), {}, { s: 1 }, { s: 1, r: [] }, { s: 1, r: [1, 2, 3, 4] }]) assert.deepEqual(guest.follow(bad), []);
+    for (let i = 1; i < 1500; i++) {
+      game.step(idle);
+      host.stepped();
+      const m = spoil(host.pack(), pick([0.002, 0.02, 0.3]));
+      if (m && typeof m === 'object') m.s = i;
+      guest.follow(m);
+      copy.step(idle);
+      guest.stepped();
+      for (const { kind, racer, team } of copy.news.splice(0)) assert.ok(kind === 'goal' ? team === 0 || team === 1 : racer || ['spark', 'burst', 'kick', 'kickoff'].includes(kind));
+      for (const s of [...copy.shots, ...copy.missiles]) assert.ok(s.by);
+      for (const r of copy.racers) for (const n of Object.values(copy.pose(r))) assert.ok(Number.isFinite(n));
+    }
+  }
+});
+
+test('a game only starts with seats and cars that exist', () => {
+  const isCar = (n) => Number.isInteger(n) && n >= 0 && n < 4, cars = [[0, 0], [1, 1], [2, 2], [3, 3]], good = { round: 5, seat: 1, humans: [true, true, false, false], cars };
+  assert.deepEqual(readRound(good, isCar), { seat: 1, humans: good.humans, cars });
+  for (const bad of [{ round: {} }, { round: null }, { seat: 4 }, { seat: 0 }, { seat: 1.5 }, { seat: '1' }, { humans: 'xx' }, { humans: Array(9).fill(true) }, { cars: [] }, { cars: [[], [], [], []] }, { cars: [...cars.slice(1), [0, 9]] }, { cars: null }]) {
+    assert.equal(readRound({ ...good, ...bad }, isCar), null, JSON.stringify(bad));
+  }
+});
+
+test('a phone only shows what a game would ask it to', () => {
+  const real = { driving: false, title: 'Paused', note: '', who: 'Player 1', color: '#28f0e0', buttons: [['resume', 'Resume'], ['exit', 'Exit']] };
+  assert.deepEqual(readScreen(real), real);
+  for (const bad of [null, 5, 'x']) assert.equal(readScreen(bad), null);
+  for (const bad of [{}, [], { buttons: 'x' }, { buttons: [null, 5, [], [{}]] }]) assert.deepEqual(readScreen(bad).buttons, []);
+  const flood = readScreen({ title: 'x'.repeat(9999), note: {}, color: 'url(x)', buttons: Array(500).fill(['a', 'b'.repeat(999)]) });
+  assert.ok(flood.title.length <= 60 && flood.note === '' && flood.color === '' && flood.buttons.length <= 8 && flood.buttons[0][1].length <= 40);
 });
