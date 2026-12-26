@@ -106,10 +106,11 @@ export function createParty({ onFriends, onStatus, onRound, onMode }) {
     count();
   }
 
-  // Before a game: who sits where, and in what. Two in the same car get different colours, and the computer drivers take what is left.
+  // Before a game: who sits where, and in what. mine: the cars of those who play on this device, one or more. Two in the same car get different colours, and the computer drivers take what is left.
   function gather(mine) {
-    seats = [null, ...friends.map((f) => f.id)];
-    const picked = [mine, ...friends.map((f) => f.car)], colors = [];
+    const others = friends.slice(0, 4 - mine.length);
+    seats = [...mine.map(() => null), ...others.map((f) => f.id)];
+    const picked = [...mine, ...others.map((f) => f.car)], colors = [];
     for (let i = 0; i < 4; i++) {
       picked[i] ??= CARS.findIndex((_, n) => !picked.includes(n));
       if (picked[i] < 0) picked[i] = i;
@@ -118,7 +119,7 @@ export function createParty({ onFriends, onStatus, onRound, onMode }) {
     colors.forEach((c, i) => { if (c < 0) colors[i] = CARS.findIndex((_, n) => !colors.includes(n)); });
     party.cars = picked.map((car, i) => [car, colors[i]]);
     round = Math.floor(Math.random() * 1e9);
-    return { humans: seats.map(() => true), seat: 0, ghost: false };
+    return { humans: seats.map(() => true), seat: 0, ghost: false, locals: mine.length };
   }
 
   // A friend's device
@@ -188,7 +189,7 @@ export function createParty({ onFriends, onStatus, onRound, onMode }) {
   function begin(sim) { playing = sim; net = sim.ghost ? createGuest(sim) : createHost(sim); }
   function now(next) { mode = next; sent = 0; if (next === 'menu' && !party.guest) { playing = net = seats = null; } }
   function stepped() { net?.stepped(); }
-  function tell(event) { if (net && !party.guest) net.tell(event); }
+  function tell(event) { if (net && friends.length && !party.guest) net.tell(event); }
   function follow() { return party.guest && net ? inbox.splice(0).flatMap((m) => net.follow(m)) : []; }
 
   function send(drive) {

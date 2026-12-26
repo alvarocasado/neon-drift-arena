@@ -169,11 +169,11 @@ export function buildHealth(stage, racers) {
     stage.add(sprite);
     return sprite;
   };
-  const bars = racers.map((_, i) => (i ? { back: bar('#05080f', 0.8), fill: bar('#ffffff', 1) } : null));
-  return (poses, camera, on) => bars.forEach((it, i) => {
-    if (!it) return;
+  const bars = racers.map(() => ({ back: bar('#05080f', 0.8), fill: bar('#ffffff', 1) }));
+  // me: whose view it is
+  return (poses, camera, on, me) => bars.forEach((it, i) => {
     const { x, y, z } = poses[i], { health, out } = racers[i], far = Math.hypot(camera.position.x - x, camera.position.y - y, camera.position.z - z), size = Math.max(1, far / 22);
-    for (const part of [it.back, it.fill]) { part.visible = on && !out && far < 80; part.position.set(x, y + 2 + size * 0.4, z); }
+    for (const part of [it.back, it.fill]) { part.visible = on && i !== me && !out && far < 80; part.position.set(x, y + 2 + size * 0.4, z); }
     const wide = Math.max(0.02, (WIDE * health) / FIGHT.health) * size;
     it.back.scale.set((WIDE + 0.16) * size, (HIGH + 0.16) * size, 1);
     it.fill.scale.set(wide, HIGH * size, 1);

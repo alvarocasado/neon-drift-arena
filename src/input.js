@@ -73,7 +73,10 @@ export function createThumbs({ stick, pads, onChange = () => {} }) {
   return { touch, rest, release() { rest(); fingers.clear(); settle(); } };
 }
 
-// remote is the phone joystick: { on, steer, brake, boost, fire, use }. See remote.js.
+// From a phone or from thumbs on the glass, where the car goes by itself.
+export const auto = ({ steer, brake, boost, fire, use }) => ({ steer, throttle: brake ? 0 : 1, brake: brake ? 1 : 0, boost, fire, use });
+
+// remote is the first player's phone joystick: { on, steer, brake, boost, fire, use }. See remote.js.
 export function createInput({ stick, pads, touchLayer, remote, onCamera, onReset, onPause }) {
   const keys = new Set();
   let mode = matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys';
@@ -108,7 +111,6 @@ export function createInput({ stick, pads, touchLayer, remote, onCamera, onReset
   addEventListener('resize', thumbs.rest);
   addEventListener('contextmenu', (e) => e.preventDefault());
 
-  const auto = ({ steer, brake, boost, fire, use }) => ({ steer, throttle: brake ? 0 : 1, brake: brake ? 1 : 0, boost, fire, use });
   return {
     // The controls show only while driving.
     show(on) {

@@ -42,7 +42,7 @@ Press **Play with friends** and let up to three friends scan the QR code, or sen
 
 ## Use a phone as the joystick
 
-Open the game on a tablet or laptop, press **Use phone as joystick** and scan the QR code with the phone. Both need internet to find each other, and it works best with both on the same wifi. The keyboard keeps working.
+Open the game on a tablet or laptop, press **Use phone as joystick** and scan the QR code with the phone. Two players can share the big screen: the second phone scans the same code, and the screen is split. The first phone works the menus, and each player picks a car on their own phone. A computer driver takes over while a phone is away. All devices need internet to find each other, and it works best with both on the same wifi. The keyboard keeps working.
 
 ## Install it
 
@@ -81,7 +81,7 @@ There is no build step. Serve the folder with any static server, for example `py
 - `src/view.js`: puts the picture together, and both cameras. `src/scenery.js` has the roads, the bridge and the city, `src/beach.js` Miami Beach at night with its made-up hotels, `src/effects.js` what comes and goes (shots, trails, smoke, power-ups), and `src/paint.js` the colours and glowing materials they share.
 - `src/math.js`, `src/page.js`: small helpers
 - `src/input.js`: touch and keyboard
-- `src/remote.js` and `joystick/`: the game's end and the phone's end of the joystick. `src/link.js` is what they share.
+- `src/remote.js` and `joystick/`: the game's end and the phones' end of the joystick. `MOST` in `src/remote.js` is how many phones can play. `src/link.js` is what they share.
 - `sw.js`: offline copy. Add new files to its list.
 - `vendor/`: Three.js 0.188.0 (MIT), Rapier 0.21.0 (Apache 2.0), PeerJS (MIT) and qrcode-generator (MIT)
 

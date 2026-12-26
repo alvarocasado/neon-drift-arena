@@ -125,7 +125,7 @@ export function createSound() {
     // Something happened in the game. The further away, the quieter.
     hear(event, sim) {
       if (!on || ctx?.state !== 'running') return;
-      const who = event.racer ?? event.by, mine = who === sim.racers[0], me = sim.pose(), p = who ? sim.pose(who) : event;
+      const who = event.racer ?? event.by, mine = sim.players.includes(who), me = sim.pose(), p = who ? sim.pose(who) : event;
       const far = Math.hypot((event.x ?? p.x) - me.x, (event.z ?? p.z) - me.z);
       const volume = mine || event.kind === 'goal' ? 1 : Math.max(0, 0.7 - far / 90);
       if (volume > 0.03) play[event.kind === 'use' ? event.item : event.kind]?.(volume, mine, event, sim.racers[0].team);

@@ -1,4 +1,4 @@
-// The game's end of the phone joystick: shows a QR code, then listens to the phone.
+// The game's end of the phone joysticks: shows a QR code, then listens to the phones. Every phone is one player.
 import { ROOM, CODE, drawQr, loadScript, newCode, peerOptions, testPort } from './link.js';
 import { clamp } from './math.js';
 import { $, tab } from './page.js';
@@ -6,22 +6,39 @@ import { $, tab } from './page.js';
 const CODE_KEY = 'neon-drift-code';
 const SILENCE = 1500; // ms without a word from the phone before it counts as gone
 
+const MOST = 2; // phones
+
+// onChange hears about a phone that comes or goes, onPress about a button that player n pressed.
 export function createRemote({ onPress, onChange }) {
-  const remote = { on: false, steer: 0, brake: false, boost: false, fire: false, use: false, delay: null, show, open, hold };
-  let peer = null, code = '', phone = null, heard = 0, newest = 0, screen = {}, trips = [];
+  const fresh = () => ({ on: false, steer: 0, brake: false, boost: false, fire: false, use: false, delay: null, id: null, line: null, heard: 0, newest: 0, trips: [], screen: {}, held: '' });
+  const remote = { players: Array.from({ length: MOST }, fresh), most: MOST, get count() { return remote.players.filter((p) => p.on).length; }, show, open, hold, close };
+  const { players } = remote;
+  let peer = null, code = '';
 
   const say = (text) => { $('link').textContent = text; };
-  const send = (message) => { if (phone?.open) phone.send(message); };
-  const calm = () => { remote.steer = 0; remote.brake = remote.boost = remote.fire = remote.use = false; };
+  const send = (p, message) => { if (p.line?.open) p.line.send(message); };
+  const calm = (p) => Object.assign(p, { steer: 0, brake: false, boost: false, fire: false, use: false });
+  const connected = () => {
+    const { count } = remote, slow = Math.max(...players.map((p) => (p.on ? p.delay ?? 0 : 0)));
+    return `${count === 1 ? 'Phone connected' : `${count} phones connected`}.${slow ? ` Delay about ${slow} ms.` : ''}${count < remote.most ? ' A friend can scan this too, to play on this screen.' : ''}`;
+  };
 
-  function show(next) { screen = next; calm(); send({ screen }); }
+  function show(n, screen) { const p = players[n]; p.screen = screen; calm(p); send(p, { screen }); }
 
   // Which power-up the car holds, for the label on the phone's button.
-  let held = '';
-  function hold(name) { if (name !== held) { held = name; send({ held }); } }
+  function hold(n, name) { const p = players[n]; if (name !== p.held) { p.held = name; send(p, { held: name }); } }
+
+  // When the first player's phone is gone for good, the second one becomes the first.
+  function close() {
+    if (players[0].on || !players[1].on) return false;
+    const first = { ...players[0] };
+    Object.assign(players[0], players[1]);
+    Object.assign(players[1], first);
+    return true;
+  }
 
   async function open() {
-    if (remote.on) say(remote.delay === null ? 'Phone connected.' : `Phone connected. Delay about ${remote.delay} ms.`);
+    if (remote.count) say(connected());
     if (peer && !peer.destroyed) { if (peer.disconnected) peer.reconnect(); return; }
     say('Getting a code');
     try {
@@ -41,11 +58,11 @@ export function createRemote({ onPress, onChange }) {
       if (testPort) link.searchParams.set('ps', testPort);
       drawQr($('qr'), link.href);
       $('typed').replaceChildren(`Or open ${page.host}${page.pathname} and type `, Object.assign(document.createElement('b'), { textContent: code }));
-      if (!remote.on) say('Waiting for your phone');
+      if (!remote.count) say('Waiting for your phone');
     });
     p.on('connection', (c) => {
       c.on('data', (m) => listen(c, m));
-      c.on('close', () => { if (c === phone) lose(); });
+      c.on('close', () => { const p = players.find((o) => o.line === c); if (p) lose(p); });
     });
     p.on('disconnected', () => setTimeout(() => { if (p === peer && !p.destroyed && p.disconnected) p.reconnect(); }, 1500));
     p.on('error', (e) => {
@@ -55,57 +72,58 @@ export function createRemote({ onPress, onChange }) {
         code = '';
         tab.remove(CODE_KEY);
         meet();
-      } else if (!remote.on) say('No connection yet. Check the internet. Still trying.');
+      } else if (!remote.count) say('No connection yet. Check the internet. Still trying.');
     });
   }
 
   function listen(c, m) {
     if (!m || typeof m !== 'object') return;
-    if (m.hello) { // the latest phone to scan takes over
-      if (phone && phone !== c) phone.send({ bye: true });
-      phone = c;
-      newest = 0;
-      trips = [];
-      heard = performance.now();
-      const fresh = !remote.on;
-      remote.on = true;
-      say('Phone connected.');
-      if (fresh) onChange(true); else send({ screen });
+    if (m.hello) {
+      // A phone that was here before gets its own place back.
+      const known = typeof m.id === 'string' && players.find((p) => p.id === m.id), p = known || players.slice(0, remote.most).find((o) => !o.on);
+      if (!p) return c.send({ full: true });
+      const back = p.on;
+      Object.assign(p, { id: m.id ?? null, line: c, newest: 0, trips: [], delay: null, heard: performance.now(), on: true });
+      say(connected());
+      if (back) send(p, { screen: p.screen }); else onChange(players.indexOf(p), true);
       return;
     }
-    if (c !== phone) return;
-    heard = performance.now();
-    if (!remote.on) { remote.on = true; onChange(true); }
-    if (m.n > newest) { // messages may arrive out of order, and only the latest one matters
-      newest = m.n;
-      remote.steer = clamp(Number(m.s) || 0, -1, 1);
-      remote.brake = m.b === 1;
-      remote.boost = m.x === 1;
-      remote.fire = m.f === 1;
-      remote.use = m.u === 1;
+    const p = players.find((o) => o.line === c);
+    if (!p) return;
+    p.heard = performance.now();
+    if (!p.on) { p.on = true; onChange(players.indexOf(p), true); }
+    if (m.n > p.newest) { // messages may arrive out of order, and only the latest one matters
+      p.newest = m.n;
+      p.steer = clamp(Number(m.s) || 0, -1, 1);
+      p.brake = m.b === 1;
+      p.boost = m.x === 1;
+      p.fire = m.f === 1;
+      p.use = m.u === 1;
     }
-    if (typeof m.press === 'string') onPress(m.press);
+    if (typeof m.press === 'string') onPress(m.press, players.indexOf(p));
     if (typeof m.pong === 'number') {
-      trips = [...trips.slice(-14), performance.now() - m.pong];
-      remote.delay = Math.round([...trips].sort((a, b) => a - b)[trips.length >> 1] / 2);
-      if (!$('pair').hidden) say(`Phone connected. Delay about ${remote.delay} ms.`);
+      p.trips = [...p.trips.slice(-14), performance.now() - m.pong];
+      p.delay = Math.round([...p.trips].sort((a, b) => a - b)[p.trips.length >> 1] / 2);
+      if (!$('pair').hidden) say(connected());
     }
   }
 
-  function lose() {
-    if (!remote.on) return;
-    remote.on = false;
-    calm();
-    say('Phone disconnected. Scan again, or wait for it to come back.');
-    onChange(false);
+  function lose(p) {
+    if (!p.on) return;
+    p.on = false;
+    calm(p);
+    say(remote.count ? connected() : 'Phone disconnected. Scan again, or wait for it to come back.');
+    onChange(players.indexOf(p), false);
   }
 
   setInterval(() => {
-    if (!remote.on) return;
-    if (performance.now() - heard > SILENCE) lose();
-    else send({ ping: performance.now(), held });
+    for (const p of [...players]) {
+      if (!p.on) continue;
+      if (performance.now() - p.heard > SILENCE) lose(p);
+      else send(p, { ping: performance.now(), held: p.held });
+    }
   }, 400);
   // A page left in the background stops its timers, so don't count that time as silence.
-  document.addEventListener('visibilitychange', () => { heard = performance.now(); });
+  document.addEventListener('visibilitychange', () => { for (const p of players) p.heard = performance.now(); });
   return remote;
 }

@@ -46,15 +46,18 @@ addEventListener('error', (event) => {
 <canvas id="view" aria-label="The arena, seen from the car"></canvas>
 
 <div id="hud" hidden>
-  <div id="speed"><b id="kmh">0</b> km/h</div>
-  <div id="meter" aria-hidden="true"><i></i></div>
-  <div id="health" aria-hidden="true" hidden><i></i><span>Health</span></div>
-  <div id="hurt"></div>
-  <div id="race" hidden><b id="place"></b><span id="lap"></span><span id="clock"></span></div>
-  <div id="call" aria-live="polite"></div>
+  <div class="panel">
+    <div class="speed"><b class="kmh">0</b> km/h</div>
+    <div class="meter" aria-hidden="true"><i></i></div>
+    <div class="health" aria-hidden="true" hidden><i></i><span>Health</span></div>
+    <div class="hurt"></div>
+    <div class="who"></div>
+    <div class="race" hidden><b class="place"></b><span class="lap"></span><span class="clock"></span></div>
+    <div class="call" aria-live="polite"></div>
+    <div class="held"></div>
+  </div>
   <canvas id="map" hidden aria-hidden="true"></canvas>
   <div id="drift" aria-live="off"><b id="driftNow"></b><span id="driftBest"></span></div>
-  <div id="held"></div>
   <div id="tools">
     <button id="camera" type="button">Top view</button>
     <button id="pause" type="button">Pause</button>
@@ -154,6 +157,7 @@ addEventListener('error', (event) => {
     <h2>Pick a car</h2>
     <p id="going"></p>
     <div id="garage" class="carousel"></div>
+    <p id="also"></p>
     <button id="drive" class="main" type="button">Start</button>
     <button id="undo" type="button">Back</button>
   </div>

@@ -10,6 +10,13 @@ import { buildPlace, buildThings } from './scenery.js';
 
 const mix = (a, b, t) => a + (b - a) * t;
 
+// The part of the screen each player gets: left, top, width and height as shares of it.
+export function layout(players, aspect) {
+  if (players < 2) return [[0, 0, 1, 1]];
+  if (players === 2) return aspect > 1 ? [[0, 0, 0.5, 1], [0.5, 0, 0.5, 1]] : [[0, 0, 1, 0.5], [0, 0.5, 1, 0.5]];
+  return [[0, 0, 0.5, 0.5], [0.5, 0, 0.5, 0.5], [0, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5]].slice(0, players);
+}
+
 export function createView(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.toneMapping = THREE.NeutralToneMapping; // keeps the neon colours, and stops shiny paint from burning out to white
@@ -38,8 +45,9 @@ export function createView(canvas) {
   const lid = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e4);
   renderer.clippingPlanes = [lid];
 
-  const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 320);
-  let mode = 'chase', parade = false, camYaw = 0, blend = 0, shake = 0, wide = 0;
+  // Each player on this screen has a view of their own.
+  const eyes = Array.from({ length: 4 }, () => ({ camera: new THREE.PerspectiveCamera(60, 1, 0.3, 320), mode: 'chase', camYaw: 0, blend: 0, shake: 0, wide: 0 }));
+  let views = [[0, 0, 1, 1]], parade = false;
   let ratio = Math.min(devicePixelRatio || 1, 2), slow = 0;
 
   let across = 0, down = 0;
@@ -48,8 +56,8 @@ export function createView(canvas) {
     down = Math.max(1, canvas.clientHeight);
     renderer.setPixelRatio(ratio);
     renderer.setSize(across, down, false);
-    camera.aspect = across / down;
-    camera.updateProjectionMatrix();
+    views = layout(sim?.players.length ?? 1, across / down);
+    views.forEach(([, , w, h], i) => { eyes[i].camera.aspect = (across * w) / (down * h); eyes[i].camera.updateProjectionMatrix(); });
   };
   // Ask the canvas for its size on every frame. When an iPhone turns, the resize event can come
   // while the window still reports its old size, and the picture then stays squashed.
@@ -81,7 +89,7 @@ export function createView(canvas) {
   }
 
   // Over the start, looking slowly left and right, to show the place itself.
-  function lookAround({ x, y, z, heading }) {
+  function lookAround(camera, { x, y, z, heading }) {
     const tall = camera.aspect < 1, turn = heading + (calm ? 0 : Math.sin(performance.now() / 4500) * 0.5);
     const fx = Math.sin(turn), fz = Math.cos(turn);
     camera.up.set(0, 1, 0);
@@ -98,40 +106,40 @@ export function createView(canvas) {
     return THREE.MathUtils.clamp(turnTo(heading, Math.atan2(dx, dz)) * 0.35, -0.45, 0.45) * Math.min(1, far / 12);
   }
 
-  function follow(pose, dt) {
-    const { car } = sim, speed = Math.hypot(car.vx, car.vz);
+  function follow(eye, { car }, pose, dt) {
+    const { camera, mode } = eye, speed = Math.hypot(car.vx, car.vz);
     // Camera: follow where the car is going more than where it points, so a drift shows its side.
     const slide = car.speed > 4 ? turnTo(pose.heading, Math.atan2(car.vx, car.vz)) : 0;
-    camYaw += turnTo(camYaw, pose.heading + slide * 0.55 + toBall(pose)) * (1 - Math.exp(-dt * (mode === 'top' ? 2.6 : 5.5)));
-    blend += ((mode === 'top' ? 1 : 0) - blend) * (1 - Math.exp(-dt * 6));
-    wide += (Math.min(1, speed / 36) - wide) * (1 - Math.exp(-dt * 3));
+    eye.camYaw += turnTo(eye.camYaw, pose.heading + slide * 0.55 + toBall(pose)) * (1 - Math.exp(-dt * (mode === 'top' ? 2.6 : 5.5)));
+    eye.blend += ((mode === 'top' ? 1 : 0) - eye.blend) * (1 - Math.exp(-dt * 6));
+    eye.wide += (Math.min(1, speed / 36) - eye.wide) * (1 - Math.exp(-dt * 3));
     if (parade) {
       for (const { car: other } of models) other.visible = false; // they would block the view
-      lookAround(pose);
+      lookAround(camera, pose);
       return;
     }
-    const cx = Math.sin(camYaw), cz = Math.cos(camYaw);
+    const cx = Math.sin(eye.camYaw), cz = Math.cos(eye.camYaw);
     const tall = camera.aspect < 1 ? 1 : 0;
 
-    const back = mix(7.4, 9, wide) + tall * 2.5;
+    const back = mix(7.4, 9, eye.wide) + tall * 2.5;
     chaseAt.set(pose.x - cx * back, pose.y + 3.3 + tall * 1.4, pose.z - cz * back);
     lookChase.set(pose.x + cx * 5, pose.y + 1.1 + Math.tan(pose.climb) * 5, pose.z + cz * 5);
-    const high = 40 + wide * 8 + tall * 14;
+    const high = 40 + eye.wide * 8 + tall * 14;
     topAt.set(pose.x - cx * 5, pose.y + high, pose.z - cz * 5);
     lookTop.set(pose.x + cx * 5, pose.y, pose.z + cz * 5);
-    camera.position.lerpVectors(chaseAt, topAt, blend);
-    look.lerpVectors(lookChase, lookTop, blend);
-    up.set(cx * blend, 1 - blend * 0.9, cz * blend).normalize();
+    camera.position.lerpVectors(chaseAt, topAt, eye.blend);
+    look.lerpVectors(lookChase, lookTop, eye.blend);
+    up.set(cx * eye.blend, 1 - eye.blend * 0.9, cz * eye.blend).normalize();
     camera.up.copy(up);
-    if (shake > 0.002) {
-      const s = shake * (1 + blend * 2);
+    if (eye.shake > 0.002) {
+      const s = eye.shake * (1 + eye.blend * 2);
       camera.position.x += (Math.random() - 0.5) * s;
       camera.position.y += (Math.random() - 0.5) * s;
       camera.position.z += (Math.random() - 0.5) * s;
-      shake *= Math.exp(-dt * 8);
+      eye.shake *= Math.exp(-dt * 8);
     }
     camera.lookAt(look);
-    const fov = mix(mix(60, calm ? 62 : 74, wide), 52, blend) + tall * 10;
+    const fov = mix(mix(60, calm ? 62 : 74, eye.wide), 52, eye.blend) + tall * 10;
     if (Math.abs(fov - camera.fov) > 0.05) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
@@ -140,8 +148,11 @@ export function createView(canvas) {
 
   return {
     renderer,
-    toggle() { mode = mode === 'chase' ? 'top' : 'chase'; return mode; },
-    jolt(size) { if (!calm) shake = Math.min(0.7, shake + size * 0.05); },
+    get views() { return views; },
+    // n: whose view, for the players on this screen
+    toggle(n = 0) { const eye = eyes[n]; eye.mode = eye.mode === 'chase' ? 'top' : 'chase'; },
+    mode: (n = 0) => eyes[n].mode,
+    jolt(size, n = 0) { if (!calm) eyes[n].shake = Math.min(0.7, eyes[n].shake + size * 0.05); },
     burst(x, y, z) { for (let i = 0; i < 10; i++) smoke.puff(x, y + 0.8, z, 4); },
     spark(x, y, z) { for (let i = 0; i < 4; i++) smoke.puff(x, y + 0.8, z, 2.5); },
     wave(x, y, z) { powerups.wave(x, y, z); },
@@ -153,12 +164,12 @@ export function createView(canvas) {
     // Car n is somewhere else now.
     moved(n) {
       trails.forget(n);
-      if (!n) camYaw = sim.car.heading;
+      eyes[n].camYaw = sim.racers[n].car.heading;
     },
-    restart() { camYaw = sim.car.heading; marks.clear(); trails.clear(); powerups.clear(); },
+    restart() { sim.players.forEach(({ car }, n) => { eyes[n].camYaw = car.heading; }); marks.clear(); trails.clear(); powerups.clear(); },
 
     // In the menu the camera shows the place instead of following you.
-    show(on) { parade = on; if (!on) camera.clearViewOffset(); },
+    show(on) { parade = on; if (!on) eyes[0].camera.clearViewOffset(); },
 
     // Draw one vehicle by itself, turned this far, on a canvas in the page.
     portrait(paper, vehicle, turn) {
@@ -201,17 +212,17 @@ export function createView(canvas) {
       surround = buildPlace(stage, sim);
       moveThings = buildThings(stage, sim.things);
       powerups = buildPowerups(stage, sim, smoke);
-      moveBall = sim.match ? buildFootball(stage, sim, camera) : null;
+      moveBall = sim.match ? buildFootball(stage, sim) : null;
       moveHealth = sim.fight ? buildHealth(stage, sim.racers) : null;
       this.dress();
+      resize();
       this.restart();
     },
 
-    // poses: where to draw each racer, you first. late: seconds that is behind the game.
+    // poses: where to draw each racer, the players on this screen first. braking: which of those brake. late: seconds that is behind the game.
     draw(poses, braking, dt, late) {
       fit();
-      const [pose] = poses;
-      models.forEach((model, n) => moveCar(model, sim.racers[n].car, poses[n], n, n ? sim.racers[n].car.pull < -3 : braking, dt));
+      models.forEach((model, n) => moveCar(model, sim.racers[n].car, poses[n], n, n >= sim.players.length ? sim.racers[n].car.pull < -3 : braking[n], dt));
       models.forEach(({ flames, bubble, car: body }, n) => {
         const { gear, out } = sim.racers[n];
         flames.visible = gear.boosting || gear.nitro > 0;
@@ -225,15 +236,26 @@ export function createView(canvas) {
       moveShots(sim);
       powerups.move(dt);
       trails.move(poses, sim.racers, models, dt);
-      surround(pose, dt);
       smoke.move(dt);
       moveThings();
-      moveBall?.(pose, late, !parade);
-      const under = blend > 0.5 && sim.track?.list[sim.racers[0].at.index].deck === 2;
-      lid.constant = under ? 4.6 : 1e4;
-      follow(pose, dt);
-      moveHealth?.(poses, camera, !parade);
-      renderer.render(scene, camera);
+      const split = !parade && views.length > 1;
+      renderer.setScissorTest(split);
+      eyes.slice(0, split ? views.length : 1).forEach((eye, n) => {
+        const { camera } = eye, pose = poses[n], racer = sim.racers[n];
+        if (split) {
+          const [x, y, w, h] = views[n], part = [x * across, (1 - y - h) * down, w * across, h * down];
+          renderer.setViewport(...part);
+          renderer.setScissor(...part);
+        } else renderer.setViewport(0, 0, across, down);
+        surround(pose, n ? 0 : dt);
+        moveBall?.(pose, late, !parade, camera);
+        const under = eye.blend > 0.5 && sim.track?.list[racer.at.index].deck === 2;
+        lid.constant = under ? 4.6 : 1e4;
+        follow(eye, racer, pose, dt);
+        moveHealth?.(poses, camera, !parade, n);
+        renderer.render(scene, camera);
+      });
+      renderer.setScissorTest(false);
     },
 
     // Drop the resolution one notch when a device can't keep up.

@@ -62,8 +62,8 @@ function skin() {
   });
 }
 
-// Returns a function that puts them where the match has them. late: seconds the picture runs behind the game. playing: false behind the menu.
-export function buildFootball(stage, { arena, match }, camera) {
+// Returns a function that puts them where the match has them. late: seconds the picture runs behind the game. playing: false behind the menu. camera: whose view it is.
+export function buildFootball(stage, { arena, match }) {
   buildGoals(stage, arena);
   const map = skin(), ball = new THREE.Mesh(new THREE.SphereGeometry(BALL.r, 32, 20), new THREE.MeshStandardMaterial({ transparent: true, map, roughness: 0.6, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.45 }));
   const glow = halo(GOLD, 0.35), pool = flat(9, 9, light(GOLD, 0.5, { map: dot }), 0, 0.05, 0);
@@ -71,7 +71,7 @@ export function buildFootball(stage, { arena, match }, camera) {
   glow.scale.setScalar(9);
   const arrow = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape([[-0.75, 0], [0, 0.35], [0.75, 0], [0, 1.5]].map(([x, y]) => new THREE.Vector2(x, y)))).rotateX(Math.PI / 2), light(GOLD, 0.95, { side: THREE.DoubleSide }));
   stage.add(ball, glow, pool, ring, arrow);
-  return ({ x, y, z }, late, playing) => {
+  return ({ x, y, z }, late, playing, camera) => {
     const p = match.ball.translation(), v = match.ball.linvel(), there = match.cheer <= 0;
     for (const part of [ball, glow, pool, ring]) part.visible = there;
     ball.position.set(p.x - v.x * late, Math.max(BALL.r, p.y - v.y * late), p.z - v.z * late);
