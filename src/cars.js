@@ -249,13 +249,13 @@ function shapesOf(id) {
   const core = pile();
   for (const [a, b] of lines) core.bar(a, b, 0.035);
 
-  // A wheel faces +x: a many-sided drum with a glowing ring and three glowing spokes
+  // A wheel faces +x: a many-sided drum with a glowing ring and five glowing spokes
   const { r, w } = car.wheels, tyre = new THREE.CylinderGeometry(r, r, w, 18).rotateZ(Math.PI / 2).toNonIndexed(), rim = pile();
   tyre.computeVertexNormals();
   const on = (angle, far, x) => [x, Math.cos(angle) * far, Math.sin(angle) * far];
   for (const x of [w / 2 + 0.01, -w / 2 - 0.01]) {
     for (let i = 0; i < 18; i++) rim.bar(on(i * Math.PI / 9, r * 0.74, x), on((i + 1) * Math.PI / 9, r * 0.74, x), 0.03);
-    for (let i = 0; i < 3; i++) rim.bar(on(i * Math.PI * 2 / 3, r * 0.2, x), on(i * Math.PI * 2 / 3, r * 0.7, x), 0.045);
+    for (let i = 0; i < 5; i++) rim.bar(on(i * Math.PI * 2 / 5, r * 0.2, x), on(i * Math.PI * 2 / 5, r * 0.7, x), 0.045);
   }
   tyre.userData.shared = true;
   return built[id] = { body: body.done(), glass: glass.done(), core: core.done(), haze: hazeOf(lines), front: front.done(), back: back.done(), tyre, rim: rim.done() };
