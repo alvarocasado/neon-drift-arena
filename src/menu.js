@@ -29,6 +29,7 @@ const squares = [0, 1, 2].flatMap((y) => [0, 1, 2, 3].filter((x) => (x + y) % 2 
 export const MODES = [
   { id: 'race', name: 'Race', about: 'Three laps, three rivals', art: drawing('#28f0e0', `<path d="M28 8h52v33h-52zM28 8v48"/><path d="${squares}" fill="#28f0e0" stroke="none"/>`) },
   { id: 'fight', name: 'Arena', about: 'Most knockouts wins', art: drawing('#ff3d7f', '<circle cx="50" cy="30" r="19"/><path d="M50 3v16M50 41v16M23 30h16M61 30h16"/>') },
+  { id: 'football', name: 'Football', about: 'Two against two', art: drawing('#3dffa2', '<circle cx="50" cy="30" r="24"/><path d="M50 20l10 7-4 11H44l-4-11zM50 20V6M60 27l13-5M56 38l8 11M44 38l-8 11M40 27l-13-5"/>') },
   { id: 'arena', name: 'Free drive', about: 'Just you, no rivals', art: drawing('#ffb43d', '<path d="M14 54C22 22 44 48 54 28S74 12 88 6M26 56C34 34 50 56 64 36S80 22 92 17"/>') },
 ];
 export const drawRoad = ({ id, color }) => road(trackOf(id), color);

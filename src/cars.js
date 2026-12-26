@@ -149,8 +149,8 @@ function shapesOf(id) {
 }
 
 // The vehicle itself, without the lights around it.
-function buildBody(id, reflect) {
-  const car = VEHICLES[id], shape = shapesOf(id), neon = new THREE.Color(car.color), shell = new THREE.Group();
+function buildBody(id, reflect, color) {
+  const car = VEHICLES[id], shape = shapesOf(id), neon = new THREE.Color(color), shell = new THREE.Group();
   const solid = (color, roughness, metalness, shine) => new THREE.MeshStandardMaterial({ color, roughness, metalness, envMap: reflect, envMapIntensity: shine });
   const bright = (color) => new THREE.MeshBasicMaterial({ color, toneMapped: false });
   const edges = bright(neon.clone().lerp(new THREE.Color('#ffffff'), 0.14)), stop = bright('#d8102f'), dark = solid('#0b0e14', 0.55, 0.3, 0.8);
@@ -180,10 +180,10 @@ function buildBody(id, reflect) {
 }
 
 // A whole car, ready to drive: the vehicle, its glow and shadow on the road, flames and shield.
-export function buildCar(id, reflect) {
+export function buildCar(id, reflect, color = VEHICLES[id].color) {
   const car = new THREE.Group();
   car.rotation.order = 'YXZ'; // turn first, then tip up or down a ramp
-  const neon = VEHICLES[id].color, { shell, wheels, brake, radius, lamps, tail } = buildBody(id, reflect);
+  const neon = color, { shell, wheels, brake, radius, lamps, tail } = buildBody(id, reflect, neon);
   car.add(shell, ...wheels.map(({ w }) => w));
 
   const pool = (w, l, material, z, y = 0.04) => {

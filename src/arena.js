@@ -12,7 +12,7 @@ export const KINDS = {
 export const START = { x: 0, z: 0, heading: Math.PI / 2 }; // in free drive
 const THICK = 1, CELL = 5;
 
-function build(arena) {
+export function build(arena) {
   const { outline, round, boxes } = arena;
   const wide = Math.max(...outline.map(([x]) => x)), long = Math.max(...outline.map(([, z]) => z));
   const turnsRight = outline.reduce((s, [x, z], i) => { const [a, b] = outline[(i + 1) % outline.length]; return s + x * b - a * z; }, 0) < 0;

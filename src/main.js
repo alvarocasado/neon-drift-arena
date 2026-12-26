@@ -6,6 +6,7 @@ import { createInput, blockZoom, onPress } from './input.js';
 import { createHud } from './hud.js';
 import { createRemote } from './remote.js';
 import { ARENAS } from './arenas.js';
+import { TEAMS } from './football.js';
 import { MAPS } from './maps.js';
 import { MODES, createCarousel, drawArena, drawRoad } from './menu.js';
 import { turnTo } from './math.js';
@@ -29,11 +30,11 @@ async function boot() {
 
   // Your vehicle, remembered on this device. The others get different ones.
   let mine = Math.max(0, CARS.findIndex((c) => c.id === kept.get(CAR_KEY)));
-  const handOut = () => lineup(CARS[mine].id, sim.racers.length).forEach(({ id, color }, i) => Object.assign(sim.racers[i], { vehicle: id, color }));
+  const handOut = () => lineup(CARS[mine].id, sim.racers.length).forEach(({ id, color }, i) => Object.assign(sim.racers[i], { vehicle: id, color: TEAMS[sim.racers[i].team]?.color ?? color }));
 
   // The map you race on and the arena you fight in, remembered too
   const remembered = (places, key) => (places.find(({ id }) => id === kept.get(key)) ?? places[0]).id;
-  const where = { race: remembered(MAPS, MAP_KEY), fight: remembered(ARENAS, ARENA_KEY), arena: 'arena' };
+  const where = { race: remembered(MAPS, MAP_KEY), fight: remembered(ARENAS, ARENA_KEY), arena: 'arena', football: 'pitch' };
 
   const poses = () => sim.racers.map((r) => sim.pose(r));
   const startAgain = () => {
@@ -46,7 +47,7 @@ async function boot() {
     if (sim?.place !== place) {
       sim = sims[place] ??= createSim(RAPIER, place);
       if (sim.track) sim.setRaces(hud.races());
-      if (sim.fight && hud.skill() !== undefined) sim.setSkill(hud.skill());
+      if ((sim.fight || sim.match) && hud.skill(sim) !== undefined) sim.setSkill(hud.skill(sim));
       handOut();
       view.load(sim);
       hud.enter(sim);
@@ -97,7 +98,7 @@ async function boot() {
   // The menu: what to play, then the map or the arena, then the car. Each step is a carousel.
   const play = () => {
     const mode = modes.item.id;
-    if (mode === 'arena') return pickCar();
+    if (!places[mode]) return pickCar();
     $('pickPlace').textContent = mode === 'race' ? 'Pick a map' : 'Pick an arena';
     $('tracks').hidden = mode !== 'race';
     $('arenas').hidden = mode !== 'fight';
@@ -224,6 +225,14 @@ async function boot() {
         const n = sim.racers.indexOf(racer);
         prev[n] = now[n]; // it jumped, so there is nothing in between
         view.moved(n);
+      } else if (kind === 'kick') {
+        if (event.size > 12) view.spark(x, y, z);
+      } else if (kind === 'goal') {
+        view.boom(x, y, z, TEAMS[event.team].color);
+        view.jolt(10);
+      } else if (kind === 'kickoff') {
+        prev = now; // everyone jumped back
+        view.restart();
       } else if (kind === 'use' && item === 'emp') view.wave(x, y, z);
       else if (kind === 'jam' && you) hud.hurt();
     }
@@ -245,7 +254,7 @@ async function boot() {
     advance(drive, dt);
     react();
     if (state === 'cars') drawCars(time);
-    view.draw(between(left / STEP), drive.brake > 0, dt);
+    view.draw(between(left / STEP), drive.brake > 0, dt, STEP - left);
     sound.update(sim, moving, drive.throttle);
     if (moving) view.pace(real);
 

@@ -1,5 +1,5 @@
 // The computer drivers in arena mode. They pick a car, chase it, shoot and ram it, then swing away for the next go.
-import { CAR, steerLock } from './car.js';
+import { steerFor } from './car.js';
 import { GUN } from './weapons.js';
 import { clamp, turnTo } from './math.js';
 
@@ -101,7 +101,7 @@ export function createHunter({ arena, share = 1, pickups, things, random }) {
         me.back -= dt;
         return { steer: -Math.sign(off) * 0.8, throttle: 0, brake: 1 };
       }
-      const steer = clamp((sharp > 1.4 ? Math.sign(off) : Math.atan((4 * CAR.axle * Math.sin(off)) / 11)) / steerLock(speed), -0.88, 0.88);
+      const steer = steerFor(off, speed);
 
       // Where the others are, seen from here
       const fx = Math.sin(car.heading), fz = Math.cos(car.heading);

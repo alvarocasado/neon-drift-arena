@@ -1,5 +1,6 @@
 // Puts the picture together: the scene, the cars where the race has them, and both cameras.
 import * as THREE from '../vendor/three.module.js';
+import { buildFootball } from './ball.js';
 import { CAR } from './car.js';
 import { buildCar, reflections } from './cars.js';
 import { buildHealth, buildMarks, buildPowerups, buildShots, buildSmoke, buildTrails } from './effects.js';
@@ -31,7 +32,7 @@ export function createView(canvas) {
   const marks = buildMarks(scene);
   const smoke = buildSmoke(scene);
   const moveShots = buildShots(scene), trails = buildTrails(scene);
-  let sim, stage, models = [], surround, moveThings, powerups, moveHealth;
+  let sim, stage, models = [], surround, moveThings, powerups, moveHealth, moveBall;
 
   // From above, a bridge would hide you while you drive under it. Then everything over this height is left out.
   const lid = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e4);
@@ -90,11 +91,18 @@ export function createView(canvas) {
     camera.setViewOffset(across, down, 0, down * (tall ? 0.2 : 0.16), across, down); // higher up, where no card covers it
   }
 
+  // In football the camera leans a little towards the ball.
+  function toBall({ x, z, heading }) {
+    if (!sim.match || sim.match.stopped) return 0;
+    const p = sim.match.ball.translation(), dx = p.x - x, dz = p.z - z, far = Math.hypot(dx, dz);
+    return THREE.MathUtils.clamp(turnTo(heading, Math.atan2(dx, dz)) * 0.35, -0.45, 0.45) * Math.min(1, far / 12);
+  }
+
   function follow(pose, dt) {
     const { car } = sim, speed = Math.hypot(car.vx, car.vz);
     // Camera: follow where the car is going more than where it points, so a drift shows its side.
     const slide = car.speed > 4 ? turnTo(pose.heading, Math.atan2(car.vx, car.vz)) : 0;
-    camYaw += turnTo(camYaw, pose.heading + slide * 0.55) * (1 - Math.exp(-dt * (mode === 'top' ? 2.6 : 5.5)));
+    camYaw += turnTo(camYaw, pose.heading + slide * 0.55 + toBall(pose)) * (1 - Math.exp(-dt * (mode === 'top' ? 2.6 : 5.5)));
     blend += ((mode === 'top' ? 1 : 0) - blend) * (1 - Math.exp(-dt * 6));
     wide += (Math.min(1, speed / 36) - wide) * (1 - Math.exp(-dt * 3));
     if (parade) {
@@ -173,8 +181,8 @@ export function createView(canvas) {
     // Give every racer a new car of the vehicle it picked.
     dress() {
       for (const { car } of models) { stage.remove(car); discard(car); }
-      models = sim.racers.map(({ vehicle }) => {
-        const model = buildCar(vehicle, reflect);
+      models = sim.racers.map(({ vehicle, color }) => {
+        const model = buildCar(vehicle, reflect, color);
         stage.add(model.car);
         return model;
       });
@@ -193,13 +201,14 @@ export function createView(canvas) {
       surround = buildPlace(stage, sim);
       moveThings = buildThings(stage, sim.things);
       powerups = buildPowerups(stage, sim, smoke);
+      moveBall = sim.match ? buildFootball(stage, sim, camera) : null;
       moveHealth = sim.fight ? buildHealth(stage, sim.racers) : null;
       this.dress();
       this.restart();
     },
 
-    // poses: where to draw each racer, you first
-    draw(poses, braking, dt) {
+    // poses: where to draw each racer, you first. late: seconds that is behind the game.
+    draw(poses, braking, dt, late) {
       fit();
       const [pose] = poses;
       models.forEach((model, n) => moveCar(model, sim.racers[n].car, poses[n], n, n ? sim.racers[n].car.pull < -3 : braking, dt));
@@ -219,6 +228,7 @@ export function createView(canvas) {
       surround(pose, dt);
       smoke.move(dt);
       moveThings();
+      moveBall?.(pose, late, !parade);
       const under = blend > 0.5 && sim.track?.list[sim.racers[0].at.index].deck === 2;
       lid.constant = under ? 4.6 : 1e4;
       follow(pose, dt);

@@ -123,16 +123,16 @@ export function createWeapons({ track, arena, racers, things, harm }, hear) {
         let gone = s.life <= 0;
         if (!gone && offRoad(s)) { gone = true; hear('spark', s); }
         for (const r of gone ? [] : racers) {
-          if (r === s.by || r.out || track?.apart(r.at, s.at)) continue;
+          if (r === s.by || r.out || (r.team >= 0 && r.team === s.by.team) || track?.apart(r.at, s.at)) continue;
           const { d, right } = miss(s, r.car.body.translation(), dt);
           if (d > GUN.reach) continue;
           gone = true;
           if (r.gear.safe) hear('spark', s); else hit(r, { ...s, right });
           break;
         }
-        for (const { body } of gone ? [] : things) {
+        for (const { body, r = 1.1 } of gone ? [] : things) {
           const p = body.translation();
-          if (p.y > 3 || miss(s, p, dt).d > 1.1) continue;
+          if (p.y > 3 || miss(s, p, dt).d > r) continue;
           blast(s);
           gone = true;
           hear('burst', s);

@@ -89,6 +89,9 @@ function tyre(slip, peak) {
 // How far the front wheels can turn: a lot when slow, a little when fast.
 export const steerLock = (speed) => CAR.steerSlow + (CAR.steerFast - CAR.steerSlow) * clamp(speed / 30, 0, 1);
 
+// The steering that turns a car's nose by this much, in radians to the right. Never quite full, which would start a drift.
+export const steerFor = (off, speed) => clamp((Math.abs(off) > 1.4 ? Math.sign(off) : Math.atan((4 * CAR.axle * Math.sin(off)) / 11)) / steerLock(speed), -0.88, 0.88);
+
 // input: { steer: -1..1 (right is positive), throttle: 0..1, brake: 0..1 }
 export function stepCar(car, input, dt) {
   const c = CAR;

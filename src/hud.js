@@ -1,6 +1,7 @@
 // Text and map on top of the race. Nothing here changes the game.
 import { LAPS } from './sim.js';
 import { FIGHT } from './fight.js';
+import { MATCH } from './football.js';
 import { ITEMS } from './powerups.js';
 import { $, kept } from './page.js';
 
@@ -9,8 +10,8 @@ const count = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`;
 const time = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
 
 const KEY = 'neon-drift-best';
-// What this device remembers: { races, level, maps: { <map>: { race, lap } }, arena: { skill, places: { <arena>: knockouts } } }. Before there were
-// more maps, the times of the first one stood on their own.
+// What this device remembers: { races, level, maps: { <map>: { race, lap } }, arena: { skill, places: { <arena>: knockouts } },
+// football: { skill, played, won } }. Before there were more maps, the times of the first one stood on their own.
 const best = () => {
   try {
     const { race, lap, maps, ...rest } = JSON.parse(kept.get(KEY)) ?? {};
@@ -57,7 +58,7 @@ export function createHud() {
     g.setTransform(sharp, 0, 0, sharp, 0, 0);
     g.clearRect(0, 0, W, H);
     g.lineJoin = 'round';
-    for (const [path, width, color] of [[road, sim.fight ? 2.5 : 5, '#2b6f85'], [over, 9, '#05080f'], [over, 5, '#2b6f85']]) {
+    for (const [path, width, color] of [[road, sim.arena ? 2.5 : 5, '#2b6f85'], [over, 9, '#05080f'], [over, 5, '#2b6f85']]) {
       g.lineWidth = width;
       g.strokeStyle = color;
       g.stroke(path);
@@ -68,6 +69,13 @@ export function createHud() {
       g.beginPath();
       g.arc(...spot(p.x, p.z), r === sim.racers[0] ? 5 : 3.5, 0, 7);
       g.fillStyle = r.color;
+      g.fill();
+    }
+    if (sim.match && !sim.match.cheer) {
+      const p = sim.match.ball.translation();
+      g.beginPath();
+      g.arc(...spot(p.x, p.z), 3.5, 0, 7);
+      g.fillStyle = '#ffffff';
       g.fill();
     }
   };
@@ -95,6 +103,20 @@ export function createHud() {
     drawMap(sim);
   };
 
+  const pair = (sim, team) => sim.racers.filter((r) => r.team === team).map((r) => r.name).join(' and ');
+  const drawMatch = (sim) => {
+    const { match, clock } = sim, [yours, theirs] = match.score, { scorer } = match, you = sim.racers[0], left = match.left(clock);
+    const goal = match.own ? 'Own goal' : scorer === you ? 'You scored!' : `${scorer?.name} scored`, good = match.cheer > 0 && match.last === 0;
+    write('place', `${yours} : ${theirs}`);
+    write('lap', pair(sim, 0));
+    write('clock', match.extra ? 'Next goal wins' : time(clock < 0 ? MATCH.lasts : left));
+    write('call', clock < 0 ? String(Math.ceil(-clock)) : match.over ? 'Time' : match.cheer > 0 ? goal : match.ready > 0 ? 'Ready' : clock < 1 ? 'Go'
+      : clock < 4 ? 'Shoot at the pink goal' : match.extra && clock < MATCH.lasts + 3 ? 'Next goal wins' : trouble(sim) || (left < 10 && !match.extra ? `${Math.ceil(left)} s left` : ''));
+    $('call').classList.toggle('small', clock >= 1 && !match.over);
+    $('call').classList.toggle('good', good || clock < 4);
+    drawMap(sim);
+  };
+
   const sayNext = (change, least, better) => write('next', change > least ? `The drivers will be ${better} next time.` : change < -least ? 'The drivers will take it a little easier next time.' : '');
   // Your most knockouts in an arena. Before there were more, those in the first one stood on their own.
   const bestFight = ({ places, most = 0 } = {}, place) => places?.[place] ?? (place === 'yard' ? most : 0);
@@ -103,6 +125,13 @@ export function createHud() {
     write('record', `You were knocked out ${falls === 1 ? 'once' : falls === 2 ? 'twice' : `${falls} times`}${most && score > most ? '. Your most knockouts yet' : ''}`);
     sayNext(sim.skill - sim.skillBefore, 0.001, 'tougher');
     kept.set(KEY, JSON.stringify({ ...all, arena: { skill: sim.skill, places: { ...mine.places, yard: bestFight(mine, 'yard'), [sim.place]: Math.max(most, score) } } }));
+  };
+
+  const saveMatch = (sim) => {
+    const all = best(), { played = 0, won = 0 } = all.football ?? {}, [yours, theirs] = sim.match.score, { goals } = sim.racers[0];
+    write('record', goals ? `You scored ${goals === 1 ? 'once' : goals === 2 ? 'twice' : `${goals} times`}` : 'You scored no goals this time');
+    sayNext(sim.skill - sim.skillBefore, 0.001, 'tougher');
+    kept.set(KEY, JSON.stringify({ ...all, football: { skill: sim.skill, played: played + 1, won: won + (yours > theirs ? 1 : 0) } }));
   };
 
   return {
@@ -118,9 +147,10 @@ export function createHud() {
     },
 
     enter(sim) {
-      $('race').hidden = $('map').hidden = !sim.track && !sim.fight;
+      $('race').hidden = $('map').hidden = !sim.track && !sim.fight && !sim.match;
+      $('use').hidden = Boolean(sim.match); // no power-ups in football
       $('health').hidden = !sim.fight;
-      if (sim.track) drawPlace(sim.track); else if (sim.fight) drawArena(sim.arena);
+      if (sim.track) drawPlace(sim.track); else drawArena(sim.arena);
       write('call', '');
       $('call').classList.remove('good');
       cheer.from = -9;
@@ -131,9 +161,10 @@ export function createHud() {
       const { boost } = sim.racers[0].gear;
       $('meter').firstElementChild.style.transform = `scaleX(${boost.toFixed(3)})`;
       $('meter').classList.toggle('full', boost > 0.99);
-      write('driftNow', !sim.fight && sim.driftTime > 0.4 ? `${sim.driftTime.toFixed(1)} s` : '');
-      write('driftBest', !sim.track && !sim.fight && sim.bestDrift > 0.4 ? `Longest drift ${sim.bestDrift.toFixed(1)} s` : '');
+      write('driftNow', !sim.fight && !sim.match && sim.driftTime > 0.4 ? `${sim.driftTime.toFixed(1)} s` : '');
+      write('driftBest', !sim.track && !sim.fight && !sim.match && sim.bestDrift > 0.4 ? `Longest drift ${sim.bestDrift.toFixed(1)} s` : '');
       if (sim.fight) drawFight(sim);
+      if (sim.match) drawMatch(sim);
       if (!sim.track) return;
       write('place', PLACES[sim.order().indexOf(sim.racers[0])]);
       write('lap', `Lap ${sim.lap()} of ${LAPS}`);
@@ -149,24 +180,27 @@ export function createHud() {
     hurt() { $('hurt').animate([{ opacity: 0.9 }, { opacity: 0 }], { duration: 450, easing: 'ease-out' }); },
 
     results(sim) {
-      const order = sim.order(), you = sim.racers[0];
-      write('won', order[0] === you ? 'You won' : `You came ${PLACES[order.indexOf(you)]}`);
-      const text = order.map((r) => (sim.fight ? count(r.score, 'knockout') : r.finish ? time(r.finish) : 'still racing'));
-      const key = order.map((r, i) => r.name + text[i]).join();
+      const order = sim.order(), you = sim.racers[0], { match } = sim;
+      write('won', order[0].team === you.team && (match || order[0] === you) ? 'You won' : match ? 'You lost' : `You came ${PLACES[order.indexOf(you)]}`);
+      // One line for each racer, or for each team
+      const lines = match ? [order[0].team, 1 - order[0].team].map((team) => ({ name: pair(sim, team), text: count(match.score[team], 'goal'), yours: !team }))
+        : order.map((r) => ({ name: r.name, text: sim.fight ? count(r.score, 'knockout') : r.finish ? time(r.finish) : 'still racing', yours: r === you }));
+      const key = lines.map(({ name, text }) => name + text).join();
       if (shown.order === key) return;
       shown.order = key;
-      $('order').replaceChildren(...order.map((r, i) => {
+      $('order').replaceChildren(...lines.map(({ name, text, yours }, i) => {
         const li = document.createElement('li');
-        li.className = r === you ? 'you' : '';
-        for (const part of [i + 1, r.name, text[i]]) li.append(Object.assign(document.createElement('span'), { textContent: part }));
+        li.className = yours ? 'you' : '';
+        for (const part of [i + 1, name, text]) li.append(Object.assign(document.createElement('span'), { textContent: part }));
         return li;
       }));
     },
 
     // Remember your best times on this device.
     save(sim) {
-      write('again', sim.fight ? 'Fight again' : 'Race again');
+      write('again', sim.fight ? 'Fight again' : sim.match ? 'Play again' : 'Race again');
       if (sim.fight) return saveFight(sim);
+      if (sim.match) return saveMatch(sim);
       const you = sim.racers[0], all = best(), old = all.maps[sim.place] ?? {}, beat = (a, b) => !b || a < b;
       const race = beat(you.finish, old.race), lap = beat(you.bestLap, old.lap);
       write('record', `Best lap ${time(you.bestLap)}${old.race && race ? '. Your fastest race yet' : old.lap && lap ? '. Your fastest lap yet' : ''}`);
@@ -177,11 +211,12 @@ export function createHud() {
       }));
     },
     // Your last races on this device. Before they were kept, only the level was.
-    skill: () => best().arena?.skill,
+    skill: (sim) => (sim.fight ? best().arena : best().football)?.skill,
     races: () => { const { races, level } = best(); return races ?? (level ? [level] : []); },
     // Your best in a place, in a few words
     best(place) {
       const all = best(), race = all.maps[place]?.race, most = bestFight(all.arena, place);
+      if (place === 'pitch') return all.football ? `Won ${all.football.won} of ${all.football.played}` : '';
       if (most) return `Best ${count(most, 'knockout')}`;
       return race ? `Best ${time(race)}` : '';
     },
