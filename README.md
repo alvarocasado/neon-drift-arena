@@ -48,7 +48,7 @@ There is no build step. Serve the folder with any static server, for example `py
 - `src/car.js`: how the car drives and drifts. The numbers to tune are at the top.
 - `src/arena.js`: the free drive arena
 - `src/track.js`: the race track. Its shape is the list of points at the top.
-- `src/driver.js`: the computer drivers. They follow a level that adapts to your lap times. If the track or car changes, measure `LAPS_AT` again.
+- `src/driver.js`: the computer drivers. They follow a level set by your last five races, the newest counting most (your first race adjusts lap by lap). If the track or car changes, measure `LAPS_AT` again.
 - `src/weapons.js`: the gun and the boost. The numbers to tune are at the top.
 - `src/powerups.js`: the pick-ups and what each does. The numbers to tune are at the top.
 - `src/cars.js`, `cars/`: how the five cars look. They all drive the same. Who made the models is in [cars/CREDITS.md](cars/CREDITS.md), and `tools/pack-car.mjs` prepares a new one.

@@ -6,7 +6,7 @@ import { CAR, steerLock } from './car.js';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const BRAKING = 6.5; // how hard they plan to brake, m/s²
 
-// The level is how much grip the drivers dare to use in corners, m/s². It follows how well you race.
+// The level is how much grip the drivers dare to use in corners, m/s². It follows how well you did in your last races.
 export const LEVEL = { min: 3, start: 12, max: 16 };
 export const clampLevel = (level) => clamp(Number(level) || LEVEL.start, LEVEL.min, LEVEL.max);
 
@@ -23,6 +23,24 @@ export function levelOf(lap) {
     if (lap >= quick) return low + ((slow - lap) / (slow - quick)) * (high - low);
   }
   return LEVEL.max;
+}
+
+// How much each of your last races counts for the drivers' level, newest first.
+const WEIGHTS = [5, 4, 3, 2, 1];
+export const REMEMBER = WEIGHTS.length;
+export const usable = (races) => (Array.isArray(races) ? races.filter((r) => Number.isFinite(r) && r > 0).slice(0, REMEMBER) : []);
+
+// races: the level you drove at in each race, newest first.
+export function levelFrom(races) {
+  const list = usable(races), sum = list.reduce((s, _, i) => s + WEIGHTS[i], 0);
+  return list.length ? clampLevel(list.reduce((s, r, i) => s + r * WEIGHTS[i], 0) / sum) : LEVEL.start;
+}
+
+// Adds a race. When the new level has to reach at least `floor`, the race counts for as much as that takes.
+export function remember(races, drove, floor = 0) {
+  const old = usable(races).slice(0, REMEMBER - 1), sum = [drove, ...old].reduce((s, _, i) => s + WEIGHTS[i], 0);
+  const need = (Math.min(floor, LEVEL.max) * sum - old.reduce((s, r, i) => s + r * WEIGHTS[i + 1], 0)) / WEIGHTS[0];
+  return [Math.max(drove, need), ...old];
 }
 
 // share: how good each one is next to the level. lane: metres they like to sit off the racing line.

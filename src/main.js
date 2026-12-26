@@ -30,7 +30,7 @@ async function boot() {
   const goTo = (place) => {
     if (sim?.place !== place) {
       sim = sims[place] ??= createSim(RAPIER, place);
-      if (place === 'track') sim.setLevel(hud.level());
+      if (place === 'track') sim.setRaces(hud.races());
       view.load(sim);
       hud.enter(sim);
       if (window.game) window.game.sim = sim;
