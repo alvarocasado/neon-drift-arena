@@ -587,13 +587,18 @@ export function createView(canvas) {
   let mode = 'chase', parade = false, camYaw = 0, blend = 0, shake = 0, wide = 0;
   let ratio = Math.min(devicePixelRatio || 1, 2), slow = 0;
 
+  let across = 0, down = 0;
   const resize = () => {
+    across = Math.max(1, canvas.clientWidth);
+    down = Math.max(1, canvas.clientHeight);
     renderer.setPixelRatio(ratio);
-    renderer.setSize(innerWidth, innerHeight, false);
-    camera.aspect = innerWidth / innerHeight;
+    renderer.setSize(across, down, false);
+    camera.aspect = across / down;
     camera.updateProjectionMatrix();
   };
-  addEventListener('resize', resize);
+  // Ask the canvas for its size on every frame. When an iPhone turns, the resize event can come
+  // while the window still reports its old size, and the picture then stays squashed.
+  const fit = () => { if (canvas.clientWidth !== across || canvas.clientHeight !== down) resize(); };
   resize();
 
   const chaseAt = new THREE.Vector3(), topAt = new THREE.Vector3(), lookChase = new THREE.Vector3(), lookTop = new THREE.Vector3();
@@ -630,7 +635,7 @@ export function createView(canvas) {
     camera.lookAt(x, 0.65, z);
     camera.fov = 42;
     // Leave room for the words: beside the car on a wide screen, below it on a tall one.
-    const w = innerWidth, h = innerHeight;
+    const w = across, h = down;
     camera.setViewOffset(w, h, tall ? 0 : -w * 0.2, tall ? h * 0.2 : -h * 0.02, w, h);
     renderer.render(scene, camera);
   }
@@ -680,6 +685,7 @@ export function createView(canvas) {
 
     // poses: where to draw each racer, you first
     draw(poses, braking, dt) {
+      fit();
       const pose = poses[0], { car } = sim;
       const speed = Math.hypot(car.vx, car.vz);
       models.forEach((model, n) => moveCar(model, sim.racers[n].car, poses[n], n, n ? sim.racers[n].car.pull < -3 : braking, dt));
