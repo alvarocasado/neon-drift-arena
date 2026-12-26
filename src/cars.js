@@ -1,13 +1,15 @@
 // The five cars you can see. They all drive the same: this file is only about looks.
+// lampY, tailY: how high the lights are, in metres.
 // The files are made by tools/pack-car.mjs. Who made the models: cars/CREDITS.md.
 import * as THREE from '../vendor/three.module.js';
+import { GLTFLoader } from '../vendor/GLTFLoader.js';
 
 export const CARS = [
-  { id: 'supercar', name: 'Supercar' },
-  { id: 'muscle', name: 'Muscle car' },
-  { id: 'rally', name: 'Rally car' },
-  { id: 'suv', name: 'SUV' },
-  { id: 'sedan', name: 'Sedan' },
+  { id: 'supercar', name: 'Supercar', lampY: 0.6, tailY: 0.85 },
+  { id: 'muscle', name: 'Muscle car', lampY: 0.62, tailY: 0.75 },
+  { id: 'rally', name: 'Rally car', lampY: 0.75, tailY: 0.72 },
+  { id: 'suv', name: 'SUV', lampY: 0.8, tailY: 0.95 },
+  { id: 'sedan', name: 'Sedan', lampY: 0.8, tailY: 0.9 },
 ];
 // Yours first, then the others in turn for the computer drivers.
 export const lineup = (mine, count) => {
@@ -18,33 +20,29 @@ export const lineup = (mine, count) => {
 const LENGTH = 4.4; // the longest a car may look, to match the shape that bumps into things
 const shapes = {};
 
-async function loadShape(id) {
-  const reply = await fetch(`cars/${id}.bin`);
-  if (!reply.ok) throw new Error(`Could not load cars/${id}.bin`);
-  const file = await reply.arrayBuffer(), size = new DataView(file).getUint32(0, true), data = 4 + size;
-  const { wheels, parts } = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, size)));
-  const geometry = {};
-  let front = 0, back = 0;
-  for (const [name, p] of Object.entries(parts)) {
-    const g = geometry[name] = new THREE.BufferGeometry();
-    const place = new THREE.InterleavedBuffer(new Int16Array(file, data + p.position, p.points * 4), 4);
-    const normal = new THREE.InterleavedBuffer(new Int8Array(file, data + p.normal, p.points * 4), 4);
-    g.setAttribute('position', new THREE.InterleavedBufferAttribute(place, 3, 0, true));
-    g.setAttribute('normal', new THREE.InterleavedBufferAttribute(normal, 3, 0, true));
-    g.setIndex(new THREE.BufferAttribute(new Uint16Array(file, data + p.index, p.corners), 1));
-    g.userData = { size: p.size, shared: true };
-    g.computeBoundingBox();
-    if (name.startsWith('paint') || name === 'trim') {
-      front = Math.max(front, g.boundingBox.max.z * p.size);
-      back = Math.min(back, g.boundingBox.min.z * p.size);
-    }
-  }
+// The pieces in a file are named after what they are: paint, glass, head, tail, plain,
+// and wheelFL, wheelFR, wheelRL, wheelRR. The bottom of the tyres is at height 0.
+async function loadShape(id, loader) {
+  const { scene } = await loader.loadAsync(`cars/${id}.glb`);
+  const box = new THREE.Box3().setFromObject(scene), pieces = [], at = {};
+  scene.traverse((o) => {
+    if (!o.isMesh) return;
+    const [, kind, which] = o.name.match(/^(wheel|[a-z]+)(FL|FR|RL|RR)?/);
+    if (which) at[which] = o.position.clone();
+    o.geometry.userData.shared = true;
+    for (const map of ['map', 'normalMap', 'roughnessMap', 'metalnessMap']) if (o.material[map]) { o.material[map].anisotropy = 4; o.material[map].userData.shared = true; }
+    // The SUV's wheels are plain white in the file.
+    if (id === 'suv' && which && o.material.map && !/tier/.test(o.material.name)) { o.material.color.set('#7f8892'); o.material.metalness = 0.7; o.material.roughness = 0.35; }
+    pieces.push({ kind, which, geometry: o.geometry, material: o.material, position: o.position, scale: o.scale });
+  });
   // Put the middle of the wheels in the middle of the car, where the driving expects it.
-  const at = Object.values(wheels), middle = at.reduce((sum, w) => sum + w[2], 0) / at.length;
-  const radius = geometry.tyre.boundingBox.max.y * geometry.tyre.userData.size;
-  shapes[id] = { geometry, wheels: at, middle, radius, scale: Math.min(1, LENGTH / (front - back)), front, back };
+  const middle = (at.FL.z + at.RL.z) / 2, scale = Math.min(1, LENGTH / (box.max.z - box.min.z));
+  shapes[id] = { pieces, at, middle, scale, front: box.max.z, back: box.min.z };
 }
-export const loadCars = () => Promise.all(CARS.map(({ id }) => loadShape(id)));
+export function loadCars() {
+  const loader = new GLTFLoader();
+  return Promise.all(CARS.map(({ id }) => loadShape(id, loader)));
+}
 
 // What shiny things reflect: a dark hall with neon tubes and a soft light above.
 export function reflections(renderer) {
@@ -67,72 +65,100 @@ export function reflections(renderer) {
   return texture;
 }
 
-// The second body colour (on a pale car, on a bright car), the third, and the wheels.
-const COLOURS = {
-  rally: { second: ['#12161d', '#12161d'], third: '#c4102e', wheel: '#c9ced6', lens: '#0a0f16' },
-  suv: { second: ['#0b0e14', '#0b0e14'], wheel: '#59626d' },
-};
+// The rally car's stickers, painted on a picture of its side and laid over the body from the left
+// and the right. The number is ours; there are no real sponsors.
+let stickers;
+function drawStickers() {
+  const c = document.createElement('canvas'), g = c.getContext('2d');
+  c.width = 1024; c.height = 384;
+  // Bands that sweep up from the front wheel to the back of the roof. x runs from nose to tail.
+  const band = (color, low, high) => {
+    g.fillStyle = color;
+    g.beginPath();
+    g.moveTo(0, 268 - low); g.bezierCurveTo(330, 262 - low, 560, 236 - low, 1024, 60 - low * 1.5);
+    g.lineTo(1024, 60 - high * 1.5); g.bezierCurveTo(560, 236 - high, 330, 262 - high, 0, 268 - high);
+    g.fill();
+  };
+  band('#0d2350', -46, 0);
+  band('#c3122b', 6, 26);
+  band('#0d2350', 32, 38);
+  g.fillStyle = '#f4f6f8';
+  g.beginPath(); g.roundRect(452, 158, 104, 100, 10); g.fill();
+  g.fillStyle = '#10141c';
+  g.font = '900 92px "Avenir Next", "Helvetica Neue", Arial, sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('7', 504, 212);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  t.userData.shared = true;
+  return t;
+}
+function livery(material, { position, scale }, front, back) {
+  material.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, { stickers: { value: stickers ??= drawStickers() }, at: { value: position }, size: { value: scale }, ends: { value: new THREE.Vector2(front, back) } });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBody;\nvarying vec3 vFace;\nuniform vec3 at;\nuniform vec3 size;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBody = position * size + at;\nvFace = normal;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBody;\nvarying vec3 vFace;\nuniform sampler2D stickers;\nuniform vec2 ends;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec3 face = abs(normalize(vFace));
+        float along = (ends.x - vBody.z) / (ends.x - ends.y);
+        // the picture is seen from the car's left; on the right, only the number is turned back
+        float u = vBody.x < 0.0 && abs(along - 0.492) < 0.051 ? 0.984 - along : along;
+        vec4 side = texture2D(stickers, vec2(u, vBody.y / 1.5));
+        float x = abs(vBody.x), soft = fwidth(x);
+        float bonnet = smoothstep(0.1 - soft, 0.1, x) * (1.0 - smoothstep(0.24, 0.24 + soft, x));
+        diffuseColor.rgb = mix(diffuseColor.rgb, side.rgb, side.a * step(0.55, face.x));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.53, 0.006, 0.024), bonnet * step(0.6, face.y) * step(along, 0.72));`);
+  };
+  material.customProgramCacheKey = () => 'livery';
+}
 
-const metal = (color, roughness, metalness) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
-
-// paint: the colour of the body. light: true when that is a pale one, so the second colour is a strong one.
-export function buildBody(id, { paint, light, reflect }) {
-  const { geometry, wheels: at, middle, radius, scale, front, back } = shapes[id];
-  const shell = new THREE.Group(), body = new THREE.Group();
+// paint: the colour of the body.
+export function buildBody(id, { paint, reflect }) {
+  const { pieces, at, middle, scale, front, back } = shapes[id], { lampY, tailY } = CARS.find((c) => c.id === id);
+  const shell = new THREE.Group(), body = new THREE.Group(), made = new Map(), stops = [];
   body.scale.setScalar(scale);
   body.position.z = -middle * scale;
   shell.add(body);
 
-  const { second, third, wheel, lens } = COLOURS[id] ?? {};
-  const looks = {
-    paint: Object.assign(metal(paint, 0.24, 0.55), { side: THREE.DoubleSide }), // so nothing shines through the door gaps
-    paint2: metal(second?.[light ? 0 : 1] ?? '#0b0e14', 0.24, 0.4),
-    paint3: metal(third ?? '#0b0e14', 0.3, 0.3),
-    trim: metal('#0b0e14', 0.5, 0.2),
-    glass: metal('#04070c', 0.06, 0.6),
-    chrome: metal('#c9d3de', 0.16, 1),
-    head: new THREE.MeshBasicMaterial({ color: '#eaf6ff' }),
-    tail: new THREE.MeshBasicMaterial({ color: '#a80f2c' }),
-    lens: metal(lens ?? '#aebccb', 0.08, 0.7),
-    red: Object.assign(metal('#5c0614', 0.08, 0.2), { emissive: new THREE.Color('#30020a') }),
-    rim: metal(wheel ?? '#b9c4d2', 0.25, 0.95),
-    tyre: metal('#101319', 0.75, 0),
-  };
-  for (const m of Object.values(looks)) if (m.isMeshStandardMaterial) { m.envMap = reflect; m.envMapIntensity = 1.1; }
-
-  const part = (name, into) => {
-    if (!geometry[name]) return;
-    const mesh = new THREE.Mesh(geometry[name], looks[name]);
-    mesh.scale.setScalar(geometry[name].userData.size);
-    into.add(mesh);
-  };
-  for (const name of ['paint', 'paint2', 'paint3', 'trim', 'glass', 'chrome', 'head', 'lens', 'tail', 'red']) part(name, body);
-
-  if (id === 'rally') {
-    // Two small lights in each dark headlamp
-    const lamp = new THREE.CircleGeometry(0.036, 20);
-    for (const x of [0.53, 0.64]) for (const side of [-1, 1]) {
-      const m = new THREE.Mesh(lamp, looks.head);
-      m.position.set(x * side, 0.62, 1.972);
-      m.rotation.x = -0.5;
-      body.add(m);
+  // Car paint: colour with a little metal in it, under a layer of clear varnish.
+  const varnish = () => new THREE.MeshPhysicalMaterial({ color: paint, metalness: 0.5, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.04 });
+  const look = ({ kind, material: from, position, scale: size }) => {
+    const key = kind === 'paint' ? kind : from.uuid;
+    if (made.has(key)) return made.get(key);
+    let m;
+    if (kind === 'paint') {
+      m = varnish();
+      if (id === 'rally') livery(m, { position, scale: size }, front, back);
+    } else {
+      m = from.clone();
+      if (kind === 'glass') Object.assign(m, { color: new THREE.Color('#0a1016'), roughness: 0.03, metalness: 0.2, opacity: 0.55, transparent: true, depthWrite: false });
+      if (kind === 'head') Object.assign(m, { emissive: new THREE.Color('#dcebff'), emissiveMap: m.map, emissiveIntensity: 0.9 });
+      if (kind === 'tail') { Object.assign(m, { emissive: new THREE.Color('#ff1430'), emissiveMap: m.map }); stops.push(m); }
     }
-  }
-
-  const wheels = at.map(([x, y, z]) => {
-    const w = new THREE.Group(), roll = new THREE.Group(), side = new THREE.Group();
-    part('rim', side);
-    part('tyre', side);
-    if (x < 0) side.rotation.y = Math.PI; // one wheel is stored, facing left
-    roll.add(side);
+    m.envMap = reflect;
+    m.envMapIntensity = kind === 'wheel' ? 2.4 : 1.1; // wheels sit in the dark and would hardly show
+    made.set(key, m);
+    return m;
+  };
+  const wheels = Object.entries(at).map(([which, p]) => {
+    const w = new THREE.Group(), roll = new THREE.Group();
     w.add(roll);
     w.scale.setScalar(scale);
-    w.position.set(x * scale, radius * scale, (z - middle) * scale);
-    return { w, roll, front: z > middle };
+    w.position.set(p.x * scale, p.y * scale, (p.z - middle) * scale);
+    return { w, roll, which, front: which[0] === 'F' };
   });
+  for (const piece of pieces) {
+    const mesh = new THREE.Mesh(piece.geometry, look(piece)), { which } = piece;
+    mesh.scale.copy(piece.scale);
+    if (which) wheels.find((w) => w.which === which).roll.add(mesh);
+    else { mesh.position.copy(piece.position); body.add(mesh); }
+  }
   return {
-    shell, wheels, looks, radius: radius * scale,
-    lamps: { front: (front - middle) * scale, back: (back - middle) * scale, y: { supercar: 0.62, muscle: 0.68, rally: 0.62, suv: 0.88, sedan: 0.66 }[id] * scale },
-    tail: { supercar: 0.96, muscle: 0.83, rally: 0.8, suv: 1.0, sedan: 0.9 }[id] * scale,
+    shell, wheels, radius: at.RL.y * scale,
+    brake: (on) => { for (const m of stops) m.emissiveIntensity = on ? 2.2 : 0.7; },
+    lamps: { front: (front - middle) * scale, back: (back - middle) * scale, y: lampY * scale },
+    tail: tailY * scale,
   };
 }

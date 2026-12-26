@@ -223,17 +223,20 @@ const PAINT = { [CYAN]: '#aebccb' }; // your car is silver white, the others wea
 
 function buildCar(scene, dot, neon, id, reflect) {
   const car = new THREE.Group();
-  const { shell, wheels, looks, radius, lamps, tail: tailY } = buildBody(id, { paint: PAINT[neon] ?? new THREE.Color(neon).multiplyScalar(0.8), light: neon in PAINT, reflect });
+  const { shell, wheels, brake, radius, lamps, tail: tailY } = buildBody(id, { paint: PAINT[neon] ?? new THREE.Color(neon).multiplyScalar(0.8), reflect });
   car.add(shell, ...wheels.map(({ w }) => w));
 
   const light = (color, opacity) => new THREE.MeshBasicMaterial({ map: dot, color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending });
-  const pool = (w, l, material, z) => {
+  const pool = (w, l, material, z, y = 0.04) => {
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, l), material);
     mesh.rotation.x = -Math.PI / 2;
-    mesh.position.set(0, 0.04, z);
+    mesh.position.set(0, y, z);
     car.add(mesh);
+    return mesh;
   };
   pool(4.8, 7.4, light(neon, 0.75), 0); // neon under the car
+  // and the car's own shadow on top of that, so it stands on the road
+  pool(3, 6, new THREE.MeshBasicMaterial({ map: dot, color: '#000000', transparent: true, opacity: 0.95, depthWrite: false }), 0, 0.05).renderOrder = 1;
   pool(5.5, 13, light('#cfe6ff', 0.2), lamps.front + 5.4); // headlights on the road
 
   const halo = (color, x, y, z, w, h, opacity) => {
@@ -267,7 +270,7 @@ function buildCar(scene, dot, neon, id, reflect) {
   car.add(bubble);
 
   scene.add(car);
-  return { car, shell, wheels, looks, lamps, tailY, stop, radius, flames, bubble };
+  return { car, shell, wheels, brake, lamps, tailY, stop, radius, flames, bubble };
 }
 
 // Shots are long glowing boxes, a fixed number of them, moved to wherever shots are.
@@ -568,6 +571,7 @@ function buildSmoke(scene, dot) {
 
 export function createView(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer.toneMapping = THREE.NeutralToneMapping; // keeps the neon colours, and stops shiny paint from burning out to white
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(NIGHT);
   scene.fog = new THREE.Fog(NIGHT, 70, 190);
@@ -611,7 +615,7 @@ export function createView(canvas) {
     // The body leans away from the push, which is what makes the car look heavy.
     model.shell.rotation.x = THREE.MathUtils.clamp(-car.pull * 0.006, -0.06, 0.09);
     model.shell.rotation.z = THREE.MathUtils.clamp(-car.side * 0.008, -0.13, 0.13);
-    model.looks.tail.color.set(braking ? '#ff6a80' : '#d8102f');
+    model.brake(braking);
     for (const m of model.stop) m.opacity = braking ? 1 : 0.45;
     for (const { w, roll, front } of model.wheels) {
       if (front) w.rotation.y = -car.steer;
@@ -642,7 +646,7 @@ export function createView(canvas) {
 
   const strip = (group) => group.traverse((o) => {
     if (!o.geometry?.userData.shared) o.geometry?.dispose();
-    for (const m of [o.material ?? []].flat()) { if (m.map !== dot) m.map?.dispose(); m.dispose(); }
+    for (const m of [o.material ?? []].flat()) { if (m.map !== dot && !m.map?.userData.shared) m.map?.dispose(); m.dispose(); }
   });
 
   return {
