@@ -6,6 +6,7 @@ import { createInput, blockZoom, onPress } from './input.js';
 import { createHud } from './hud.js';
 import { createRemote } from './remote.js';
 import { MAPS } from './maps.js';
+import { cards, createCards } from './menu.js';
 import { turnTo } from './math.js';
 import { $, kept, tab } from './page.js';
 import { createSound } from './sound.js';
@@ -20,7 +21,9 @@ async function boot() {
   const view = createView($('view'));
   const hud = createHud(), sound = createSound();
   let sim, prev, now, left = 0, last = 0, quiet = 0, after = 0;
-  let state = 'start'; // start, driving, paused, finished or pairing
+  // start, then maps for a race, then cars, then driving. Also paused, finished and pairing.
+  let state = 'start';
+  let mode = 'race'; // what you picked on the start screen: race, fight for the arena, or arena for free drive
   let used = 0; // when the state last changed or the phone last pressed something
 
   // Your vehicle, remembered on this device. The others get different ones.
@@ -28,7 +31,7 @@ async function boot() {
   const handOut = () => lineup(CARS[mine].id, sim.racers.length).forEach(({ id, color }, i) => Object.assign(sim.racers[i], { vehicle: id, color }));
 
   // The map you race on, remembered too
-  let where = Math.max(0, MAPS.findIndex((map) => map.id === kept.get(MAP_KEY)));
+  let where = (MAPS.find((map) => map.id === kept.get(MAP_KEY)) ?? MAPS[0]).id;
 
   const poses = () => sim.racers.map((r) => sim.pose(r));
   const startAgain = () => {
@@ -50,15 +53,17 @@ async function boot() {
     startAgain();
   };
 
-  const screens = { start: ['start', 'go'], paused: ['menu', 'resume'], finished: ['results', 'again'], pairing: ['pair', 'unpair'] };
+  const screens = { start: ['start', 'go'], maps: ['maps', ''], cars: ['cars', 'drive'], paused: ['menu', 'resume'], finished: ['results', 'again'], pairing: ['pair', 'unpair'] };
   // What the phone joystick shows in each state: buttons that press the ones here.
-  const phoneButtons = { start: ['go', 'arena', 'free', 'mapName', 'car'], paused: ['resume', 'restart', 'sound', 'exit'], finished: ['again', 'leave'], driving: ['camera', 'pause'], pairing: ['go', 'arena', 'free'] };
-  const LABELS = { car: 'Car: ', mapName: 'Map: ' };
+  const phoneButtons = { start: ['go', 'arena', 'free'], maps: [...cards.map(([id]) => id), 'toHome'], cars: ['drive', 'car', 'undo'], paused: ['resume', 'restart', 'sound', 'exit'], finished: ['again', 'leave'], driving: ['camera', 'pause'], pairing: ['go', 'arena', 'free'] };
+  const NAMES = { ...Object.fromEntries(cards), car: () => `Car: ${CARS[mine].name}` };
   const tellPhone = () => remote.show({
     driving: state === 'driving',
-    title: { paused: 'Paused', finished: $('won').textContent }[state] ?? '',
-    buttons: phoneButtons[state].map((id) => [id, (LABELS[id] ?? '') + $(id).textContent]),
+    title: { paused: 'Paused', finished: $('won').textContent, maps: 'Pick a map', cars: 'Pick a car' }[state] ?? '',
+    equal: state === 'maps', // no button is the main one
+    buttons: phoneButtons[state].map((id) => [id, NAMES[id]?.call?.() ?? NAMES[id] ?? $(id).textContent]),
   });
+  const inMenu = () => ['start', 'maps', 'cars', 'pairing'].includes(state);
   const show = (next) => {
     state = next;
     used = performance.now();
@@ -66,9 +71,8 @@ async function boot() {
     $('hud').hidden = state !== 'driving';
     input.show(state === 'driving');
     if (state === 'driving') document.activeElement?.blur(); // so the keyboard keeps driving the car
-    else $(screens[state][1]).focus({ preventScroll: true });
-    view.show(state === 'start' || state === 'pairing');
-    if (state === 'start') hud.showBest(sim.place);
+    else $(screens[state][1] || mapCards.id(where)).focus({ preventScroll: true });
+    view.show(inMenu());
     tellPhone();
   };
   const changeCamera = () => {
@@ -76,11 +80,28 @@ async function boot() {
     tellPhone();
   };
   const restart = () => {
-    if (state === 'start') return;
+    if (inMenu()) return;
     startAgain();
     show('driving');
   };
-  const exit = () => { goTo(MAPS[where].id); show('start'); };
+  const exit = () => { goTo(where); show('start'); };
+  // The menu: what to play, then the map for a race, then the car.
+  const play = (what) => {
+    mode = what;
+    if (mode === 'race') { mapCards.refresh(); show('maps'); } else pickCar(mode);
+  };
+  const pickCar = (place) => {
+    goTo(place);
+    const name = MAPS.find((map) => map.id === place)?.name ?? { fight: 'Arena, most knockouts in three minutes', arena: 'Free drive' }[place];
+    $('going').textContent = [name, hud.best(place)].filter(Boolean).join('. ');
+    show('cars');
+  };
+  const back = () => {
+    if (state === 'cars' && mode === 'race') show('maps');
+    else if (state === 'cars') exit();
+    else if (state === 'maps' || state === 'pairing') show('start');
+  };
+  const mapCards = createCards($('cards'), { note: (id) => hud.best(id), onPick(id) { where = id; kept.set(MAP_KEY, id); pickCar(id); } });
   const pause = () => { if (state === 'driving') show('paused'); };
   const remote = createRemote({
     onPress: (id) => { used = performance.now(); if (phoneButtons[state].includes(id)) $(id).click(); },
@@ -94,7 +115,7 @@ async function boot() {
   const input = createInput({
     remote,
     stick: $('stick'), pads: { brake: $('brake'), boost: $('boost'), fire: $('fire'), use: $('use') }, touchLayer: $('touch'), onCamera: changeCamera, onReset: restart,
-    onPause: () => (state === 'paused' ? show('driving') : pause()),
+    onPause: () => (state === 'paused' ? show('driving') : inMenu() ? back() : pause()),
   });
   onPress($('camera'), changeCamera);
   onPress($('pause'), pause);
@@ -104,7 +125,9 @@ async function boot() {
   nameSound();
   $('sound').onclick = () => { sound.toggle(); nameSound(); tellPhone(); };
   $('exit').onclick = $('leave').onclick = exit;
-  go.onclick = () => { goTo(MAPS[where].id); show('driving'); };
+  go.onclick = () => play('race');
+  $('drive').onclick = () => show('driving');
+  $('toHome').onclick = $('undo').onclick = $('unpair').onclick = back;
   $('joystick').onclick = () => { show('pairing'); remote.open(); };
   const nameCar = () => {
     $('car').textContent = CARS[mine].name;
@@ -120,23 +143,15 @@ async function boot() {
   };
   $('car').onclick = $('nextCar').onclick = () => changeCar(1);
   $('lastCar').onclick = () => changeCar(-1);
-  const nameMap = () => {
-    $('mapName').textContent = MAPS[where].name;
-    $('mapName').setAttribute('aria-label', `Map: ${MAPS[where].name}. Next map`);
-  };
-  const changeMap = (by) => {
-    where = (where + by + MAPS.length) % MAPS.length;
-    kept.set(MAP_KEY, MAPS[where].id);
-    nameMap();
-    goTo(MAPS[where].id);
-    hud.showBest(sim.place);
-    tellPhone();
-  };
-  $('mapName').onclick = $('nextMap').onclick = () => changeMap(1);
-  $('lastMap').onclick = () => changeMap(-1);
-  $('unpair').onclick = () => show('start');
-  $('arena').onclick = () => { goTo('fight'); show('driving'); };
-  $('free').onclick = () => { goTo('arena'); show('driving'); };
+  // Left and right change the car, or walk past the maps.
+  addEventListener('keydown', (e) => {
+    const by = { ArrowLeft: -1, ArrowRight: 1 }[e.code];
+    if (!by) return;
+    if (state === 'cars') changeCar(by);
+    if (state === 'maps') (document.activeElement[by < 0 ? 'previousElementSibling' : 'nextElementSibling'] ?? document.activeElement).focus();
+  });
+  $('arena').onclick = () => play('fight');
+  $('free').onclick = () => play('arena');
   // Switching app, locking the phone or taking a call pauses the game.
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
@@ -214,15 +229,14 @@ async function boot() {
     requestAnimationFrame(frame);
   };
 
-  goTo(MAPS[where].id);
+  goTo(where);
   nameCar();
-  nameMap();
+  mapCards.refresh();
   view.show(true);
-  hud.showBest(sim.place);
   requestAnimationFrame(frame);
   go.disabled = false;
   go.textContent = 'Race';
-  $('free').hidden = $('arena').hidden = $('choose').hidden = false;
+  $('free').hidden = $('arena').hidden = false;
   // A phone is too small to be the big screen for another phone.
   $('joystick').hidden = Math.min(screen.width, screen.height) < 500;
   go.focus({ preventScroll: true });

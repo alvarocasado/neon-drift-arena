@@ -8,7 +8,7 @@ Race three laps against three computer drivers, fight them in the arena, or take
 
 In the arena everyone fights everyone for three minutes. Shots, missiles and ramming take health. An empty health bar is a knockout, the car is back three seconds later, and the most knockouts wins.
 
-Pick a map before each race: City Loop, or one of three along Miami Beach at night. Ocean Sprint is fast, Palm Twist is full of bends, and Sunset Bridge crosses over itself. The game keeps your best times for each.
+The start screen has Race, Arena and Free drive. A race then asks for a map, and all three ask for a car. The maps are City Loop and three along Miami Beach at night. Ocean Sprint is fast, Palm Twist is full of bends, and Sunset Bridge crosses over itself. The game keeps your best times for each.
 
 ## Controls
 
@@ -63,7 +63,8 @@ There is no build step. Serve the folder with any static server, for example `py
 - `src/sound.js`: all the sound, made from waves and noise
 - `src/awake.js`: keeps the screen on while playing
 - `src/sim.js`: the game and race rules without any drawing
-- `src/hud.js`: race information, map and results
+- `src/hud.js`: what you see while driving, the results and your best scores
+- `src/menu.js`: the map cards in the menu. The steps of the menu are in `src/main.js`.
 - `src/view.js`: puts the picture together, and both cameras. `src/scenery.js` has the roads, the bridge and the city, `src/beach.js` Miami Beach at night with its made-up hotels, `src/effects.js` what comes and goes (shots, trails, smoke, power-ups), and `src/paint.js` the colours and glowing materials they share.
 - `src/math.js`, `src/page.js`: small helpers
 - `src/input.js`: touch and keyboard

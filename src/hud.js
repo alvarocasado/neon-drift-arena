@@ -174,9 +174,11 @@ export function createHud() {
     // Your last races on this device. Before they were kept, only the level was.
     skill: () => best().arena?.skill,
     races: () => { const { races, level } = best(); return races ?? (level ? [level] : []); },
-    showBest(place) {
-      const { race, lap } = best().maps[place] ?? {};
-      write('best', race ? `Your best race here ${time(race)}, best lap ${time(lap)}` : '');
+    // Your best in a place, in a few words
+    best(place) {
+      const all = best(), race = all.maps[place]?.race, most = all.arena?.most;
+      if (place === 'fight') return most ? `Your best: ${count(most, 'knockout')}` : '';
+      return race ? `Best ${time(race)}` : '';
     },
   };
 }
