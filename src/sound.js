@@ -149,6 +149,13 @@ export function createSound() {
       const volume = mine || event.kind === 'goal' ? 1 : Math.max(0, 0.7 - far / 90);
       if (volume > 0.03) play[event.kind === 'use' ? event.item : event.kind]?.(volume, mine, event, sim.racers[0].team);
     },
+    // The same again in a replay, deeper as it is slow. The tune of a goal isn't played twice.
+    again({ kind }) {
+      if (!on || ctx?.state !== 'running') return;
+      if (kind === 'goal' || kind === 'out') { crash(1.8, 0.8, 1500); tone(110, 28, 1.4, 0.7, 'sawtooth'); }
+      else if (kind === 'kick') tone(120, 45, 0.35, 0.6);
+      else if (kind === 'hit' || kind === 'ram') { crash(0.7, 0.6, 700); tone(80, 30, 0.6, 0.5); }
+    },
     bump(size) { if (on && ctx?.state === 'running') crash(0.2, Math.min(0.7, size * 0.07), 900); },
 
     // The stars after a game, one note each

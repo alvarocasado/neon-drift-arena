@@ -205,12 +205,12 @@ export function buildThings(scene, things) {
     const mesh = new THREE.InstancedMesh(shape, new THREE.MeshBasicMaterial({ map: rim(kind.color) }), list.length);
     mesh.frustumCulled = false;
     scene.add(mesh);
-    groups.push({ mesh, list });
+    groups.push({ mesh, list, name });
   }
   const m = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), at = new THREE.Vector3(), q = new THREE.Quaternion();
-  return () => {
-    for (const { mesh, list } of groups) {
-      list.forEach(({ body }, i) => {
+  return (from = things) => {
+    for (const { mesh, list, name } of groups) {
+      (from === things ? list : from.filter((t) => t.kind === name)).forEach(({ body }, i) => {
         mesh.setMatrixAt(i, m.compose(at.copy(body.translation()), q.copy(body.rotation()), one));
       });
       mesh.instanceMatrix.needsUpdate = true;

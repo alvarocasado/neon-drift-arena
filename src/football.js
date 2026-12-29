@@ -6,7 +6,7 @@ import { clamp } from './math.js';
 
 export const MATCH = {
   lasts: 180,    // seconds of play
-  cheer: 2.6,    // seconds after a goal before everyone goes back
+  cheer: 5.7,    // seconds after a goal before everyone goes back, enough for the replay (see replay.js)
   ready: 1.6,    // seconds standing still before the next kick-off
 };
 export const GOAL = { half: 12, high: 5.5, deep: 7 }; // metres
@@ -125,6 +125,9 @@ export function createMatch({ racers, ball, place }, hear) {
         if (match.score[0] !== match.score[1]) match.over = true; else match.extra = true;
       }
     },
+
+    // Nobody wants to wait for the rest of it.
+    goOn() { if (match.cheer > 0) match.cheer = 1e-6; },
 
     // The winning team first, and in it who scored most
     order: () => [...racers].sort((a, b) => match.score[b.team] - match.score[a.team] || a.team - b.team || b.goals - a.goals),

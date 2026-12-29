@@ -283,6 +283,16 @@ export function createHud() {
       fill($('driftBest'));
     },
 
+    // Over a replay: who scored, or who knocked out whom. Null takes it away.
+    replay(event, sim) {
+      $('replay').hidden = !event;
+      document.body.classList.toggle('replay', Boolean(event));
+      if (!event) return;
+      const { racer, by } = event, { match } = sim, who = (r) => sign(r, sim);
+      fill($('credits'), event.kind === 'goal' ? [pic('football', { color: TEAMS[event.team].color }), match.scorer && !match.own && who(match.scorer)]
+        : [by && by !== racer && who(by), pic('knock', { color: racer.color }), who(racer)]);
+    },
+
     // views: the part of the screen each player has. See layout in view.js.
     draw(sim, views) {
       sim.players.forEach((you, n) => {
