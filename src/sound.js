@@ -114,6 +114,15 @@ export function createSound() {
     emp: (v) => { tone(80, 1400, 0.45, 0.25 * v, 'sawtooth'); crash(0.4, 0.4 * v, 5000); },
   };
 
+  // Buttons and cards in the menu
+  const taps = {
+    move: () => tone(1250, 1100, 0.045, 0.09, 'triangle'),
+    tap: () => tone(700, 820, 0.07, 0.13, 'triangle'),
+    pick: () => { tone(520, 540, 0.09, 0.16, 'triangle'); tone(780, 800, 0.16, 0.16, 'triangle', 0.06); },
+    back: () => { tone(620, 600, 0.08, 0.13, 'triangle'); tone(415, 400, 0.13, 0.13, 'triangle', 0.05); },
+    no: () => tone(190, 150, 0.13, 0.2, 'square'),
+  };
+
   return {
     get on() { return on; },
     toggle() {
@@ -128,6 +137,8 @@ export function createSound() {
       silent = yes;
       if (ctx) glide(out.gain, level(), 0.02);
     },
+
+    tap(kind) { if (on && ctx?.state === 'running') taps[kind](); },
 
     // Something happened in the game. The further away, the quieter.
     hear(event, sim) {
