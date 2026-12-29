@@ -2,17 +2,24 @@
 import { LAPS } from './sim.js';
 import { FIGHT } from './fight.js';
 import { MATCH, TEAMS } from './football.js';
+import { mapOf, isTrial } from './lap.js';
 import { ITEMS } from './powerups.js';
 import { fill, icon, pic } from './icons.js';
 import { $, kept } from './page.js';
 import { ahead, starsFor } from './rewards.js';
 
-const HOT = '#ff3d7f', CYAN = '#28f0e0', GOLD = '#ffd35a';
+const HOT = '#ff3d7f', CYAN = '#28f0e0', GOLD = '#ffd35a', GHOST = '#c9b8ff';
 const MEDALS = [GOLD, '#cfe0ee', '#e0955a', '#8a97a8']; // the colours of the first to the fourth place
 // A racer as a sign: you, or a name in the colour of the car
 const sign = (r, sim) => (r === sim.racers[0] && sim.players.length < 2 ? pic('you', { color: r.color }) : r.name);
 const time = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
 
+// A lap, to the hundredth
+const exact = (s) => { const all = Math.round(s * 100); return `${Math.floor(all / 6000)}:${((all % 6000) / 100).toFixed(2).padStart(5, '0')}`; };
+// How far behind the ghost, or ahead of it
+const gapTo = (s, digits) => `${s.toFixed(digits) < 0 ? '−' : '+'}${Math.abs(s).toFixed(digits)}`;
+
+const LAP_KEY = 'neon-drift-lap-'; // and the map: the lap the ghost drives, see lap.js
 const KEY = 'neon-drift-best';
 // What this device remembers: { races, level, maps: { <map>: { race, lap } }, arena: { skill, places: { <arena>: knockouts } },
 // football: { skill, played, won } }. Before there were more maps, the times of the first one stood on their own.
@@ -37,6 +44,18 @@ function createPanel(box) {
   // What to show in the middle about things happening to you.
   const trouble = (sim, you) => (you.gear.jam ? pic('emp') : sim.missiles.some((m) => m.by !== you && m.aim === you.car.body) ? [pic('danger'), pic('missile')] : '');
   const last = (left) => (left < 10 ? [pic('clock'), Math.ceil(left)] : '');
+
+  // Ghost mode: how far behind the ghost you are, and the time of a lap that just ended
+  const drawTrial = (sim, you) => {
+    const { clock, record, times } = sim, gap = sim.behind(), ended = times.length > 0 && clock - you.lapStart < 2.2, best = ended && times.at(-1) === record?.time;
+    say('place', record && !you.finish && [pic('ghost'), { b: gap === null ? exact(record.time) : gapTo(gap, 1) }]);
+    one('place').classList.toggle('late', gap?.toFixed(1) > 0);
+    say('lap', pic('lap'), `${sim.lap(you)}/${LAPS}`);
+    say('clock', pic('clock'), time(you.finish ? times.at(-1) : you.laps < 0 ? 0 : clock - you.lapStart));
+    say('call', clock < 0 ? Math.ceil(-clock) : clock < 1 ? 'GO' : ended ? [best && pic('trophy', { color: GOLD }), exact(times.at(-1))] : you.wrongWay > 1 ? pic('turn') : '');
+    one('call').classList.toggle('small', clock >= 1);
+    one('call').classList.toggle('good', best);
+  };
 
   // Who you knocked out last, and how long that stays on the screen
   let cheer = { who: null, from: 0 };
@@ -78,6 +97,7 @@ function createPanel(box) {
       one('who').style.color = you.color;
       say('call');
       one('call').classList.remove('good');
+      one('place').classList.remove('late');
       cheer.from = -9;
     },
     draw(sim, you) {
@@ -87,6 +107,7 @@ function createPanel(box) {
       one('meter').classList.toggle('full', boost > 0.99);
       if (sim.fight) return drawFight(sim, you);
       if (sim.match) return drawMatch(sim, you);
+      if (sim.trial) return drawTrial(sim, you);
       if (!sim.track) {
         say('call', trouble(sim, you));
         return one('call').classList.add('small');
@@ -106,7 +127,7 @@ function createPanel(box) {
 
 export function createHud() {
   const panels = [createPanel($('hud').querySelector('.panel'))];
-  const shown = {};
+  const shown = {}, laps = {};
   const write = (id, text) => { if (shown[id] !== text) $(id).textContent = shown[id] = text; };
 
   // Map: the shape of the road or the arena is made once for each place, the dots move every frame.
@@ -157,6 +178,14 @@ export function createHud() {
       g.fillStyle = r.color;
       g.fill();
     }
+    const ghost = sim.ghostPose();
+    if (ghost) {
+      g.beginPath();
+      g.arc(...spot(ghost.x, ghost.z), 4, 0, 7);
+      g.lineWidth = 2;
+      g.strokeStyle = GHOST;
+      g.stroke();
+    }
     if (sim.match && !sim.match.cheer) {
       const p = sim.match.ball.translation();
       g.beginPath();
@@ -183,6 +212,35 @@ export function createHud() {
     record(pic('you'), pic('football'), goals);
     sayNext(sim.skill - sim.skillBefore, 0.001);
     kept.set(KEY, JSON.stringify({ ...all, football: { skill: sim.skill, played: played + 1, won: won + (yours > theirs ? 1 : 0) } }));
+  };
+
+  // The lines of the results, from the first to the last
+  const list = (lines) => {
+    const key = JSON.stringify(lines);
+    if (shown.order === key) return;
+    shown.order = key;
+    $('order').replaceChildren(...lines.map(({ name, text, yours }, i) => {
+      const li = document.createElement('li');
+      li.className = yours ? 'you' : '';
+      for (const part of [i + 1, name, text]) fill(li.appendChild(document.createElement('span')), part);
+      return li;
+    }));
+  };
+
+  // Your laps and the one you were chasing, the quickest first
+  const trialResults = ({ times, toBeat }) => {
+    const best = Math.min(...times), beat = !toBeat || best < toBeat, ghost = pic('ghost', { color: GHOST });
+    hud.place = beat ? 1 : 2;
+    if (beat) fill($('won'), pic('trophy', { color: GOLD }), { b: exact(best) });
+    else fill($('won'), ghost, { b: gapTo(best - toBeat, 2) });
+    return [...times.map((lap, i) => ({ lap, name: [pic('lap'), i + 1], text: exact(lap), yours: lap === best })), ...(toBeat ? [{ lap: toBeat, name: [ghost], text: exact(toBeat) }] : [])]
+      .sort((a, b) => a.lap - b.lap);
+  };
+  const saveTrial = (sim) => {
+    const all = best(), map = mapOf(sim.place), old = all.maps[map] ?? {}, lap = Math.min(...sim.times);
+    record((!sim.toBeat || lap < sim.toBeat) && [pic('car'), { arrow: true }, pic('ghost', { color: GHOST })]); // this lap is the ghost from now on
+    sayNext(0, 0);
+    kept.set(KEY, JSON.stringify({ ...all, maps: { ...all.maps, [map]: { ...old, lap: old.lap ? Math.min(old.lap, lap) : lap } } }));
   };
 
   const hud = {
@@ -237,6 +295,7 @@ export function createHud() {
     results(sim) {
       const order = sim.order(), you = sim.racers[0], { match } = sim;
       const shared = sim.players.length > 1;
+      if (sim.trial) return list(trialResults(sim));
       // A cup with your place on it. Two who share the screen see who won.
       const place = match ? Number(order[0].team !== you.team) : order.indexOf(you);
       hud.place = shared ? '' : place + 1;
@@ -245,15 +304,7 @@ export function createHud() {
       // One line for each racer, or for each team
       const lines = match ? [order[0].team, 1 - order[0].team].map((team) => ({ name: pair(sim, team), text: [match.score[team], pic('football')], yours: !shared && team === you.team }))
         : order.map((r) => ({ name: [sign(r, sim)], text: sim.fight ? [r.score, pic('knock')] : r.finish ? time(r.finish) : '…', yours: sim.players.includes(r) }));
-      const key = JSON.stringify(lines);
-      if (shown.order === key) return;
-      shown.order = key;
-      $('order').replaceChildren(...lines.map(({ name, text, yours }, i) => {
-        const li = document.createElement('li');
-        li.className = yours ? 'you' : '';
-        for (const part of [i + 1, name, text]) fill(li.appendChild(document.createElement('span')), part);
-        return li;
-      }));
+      list(lines);
     },
 
     // Remember your best times on this device.
@@ -262,6 +313,7 @@ export function createHud() {
         record();
         return fill($('next'), sim.ghost && pic('wait')); // the friend who invited starts the next one
       }
+      if (sim.trial) return saveTrial(sim);
       if (sim.fight) return saveFight(sim);
       if (sim.match) return saveMatch(sim);
       const you = sim.racers[0], all = best(), old = all.maps[sim.place] ?? {}, beat = (a, b) => !b || a < b;
@@ -278,8 +330,12 @@ export function createHud() {
     // Your last races on this device. Before they were kept, only the level was.
     skill: (sim) => (sim.fight ? best().arena : best().football)?.skill,
     races: () => { const { races, level } = best(); return races ?? (level ? [level] : []); },
+    // The lap the ghost drives on a map. What is kept may be anything, so readLap in lap.js checks it.
+    lap(map) { try { return laps[map] ??= JSON.parse(kept.get(LAP_KEY + map)); } catch { return null; } },
+    keepLap(map, lap) { laps[map] = lap; kept.set(LAP_KEY + map, JSON.stringify(lap)); },
     // Your best in a place
     best(place) {
+      if (isTrial(place)) { const lap = this.lap(mapOf(place))?.time; return lap > 0 ? [pic('ghost'), exact(lap)] : []; }
       const all = best(), race = all.maps[place]?.race, most = bestFight(all.arena, place), cup = pic('trophy', { color: GOLD });
       if (place === 'pitch') return all.football ? [cup, `${all.football.won}/${all.football.played}`] : [];
       if (most) return [cup, most, pic('knock')];
@@ -288,7 +344,7 @@ export function createHud() {
 
     // The stars a game brought, the way to the next prize, and what is new. dot draws a prize as a button.
     stars(sim, rewards, dot) {
-      const box = $('earned'), counts = !sim.party && (sim.track || sim.fight || sim.match);
+      const box = $('earned'), counts = !sim.party && !sim.trial && (sim.track || sim.fight || sim.match);
       box.hidden = !counts;
       if (!counts) return 0;
       const place = sim.match ? Number(sim.match.score[0] < sim.match.score[1]) : sim.order().indexOf(sim.racers[0]);

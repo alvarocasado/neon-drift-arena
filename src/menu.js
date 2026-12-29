@@ -30,6 +30,7 @@ const squares = [0, 1, 2].flatMap((y) => [0, 1, 2, 3].filter((x) => (x + y) % 2 
 // What you can play. The id of free drive is also its place, see sim.js. about: the rules in a few pictures.
 export const MODES = [
   { id: 'race', name: 'Race', icon: 'race', about: [pic('lap'), '3', pic('car'), '4'], art: drawing('#28f0e0', `<path d="M28 8h52v33h-52zM28 8v48"/><path d="${squares}" fill="#28f0e0" stroke="none"/>`) },
+  { id: 'trial', name: 'Ghost', icon: 'ghost', about: [pic('lap'), '3', pic('you'), pic('ghost')], art: drawing('#c9b8ff', '<path d="M32 55V26a18 18 0 0 1 36 0v29l-7-6-5.5 6-5.5-6-5.5 6-5.5-6z"/><circle cx="43.5" cy="27" r="2"/><circle cx="56.5" cy="27" r="2"/><path d="M10 24h13M5 36h18M12 48h11"/>') },
   { id: 'fight', name: 'Arena', icon: 'fire', about: [pic('clock'), '3:00', pic('knock')], art: drawing('#ff3d7f', '<circle cx="50" cy="30" r="19"/><path d="M50 3v16M50 41v16M23 30h16M61 30h16"/>') },
   { id: 'football', name: 'Football', icon: 'football', about: [pic('clock'), '3:00', '2 : 2'], art: drawing('#3dffa2', '<circle cx="50" cy="30" r="24"/><path d="M50 20l10 7-4 11H44l-4-11zM50 20V6M60 27l13-5M56 38l8 11M44 38l-8 11M40 27l-13-5"/>') },
   { id: 'arena', name: 'Free drive', icon: 'free', about: [pic('you'), '∞'], art: drawing('#ffb43d', '<path d="M14 54C22 22 44 48 54 28S74 12 88 6M26 56C34 34 50 56 64 36S80 22 92 17"/>') },

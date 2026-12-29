@@ -188,6 +188,25 @@ function buildBody(id, reflect, color) {
   };
 }
 
+// The car of the ghost: the vehicle in pale light, which you can see and drive through.
+export function buildGhost(id, reflect) {
+  const { car, wheels, radius } = buildCar(id, reflect, '#a994ff'), all = new Map(), hazes = new Map();
+  car.traverse(({ material }) => {
+    if (!material) return;
+    if (material.isShaderMaterial) return hazes.set(material.uniforms.color.value, material.uniforms.color.value.clone());
+    all.set(material, material.opacity * 0.4);
+    Object.assign(material, { transparent: true, depthWrite: false });
+  });
+  return {
+    car, wheels, radius,
+    // From 1 for all of it to 0 for nothing
+    fade(share) {
+      for (const [material, opacity] of all) material.opacity = opacity * share;
+      for (const [color, full] of hazes) color.copy(full).multiplyScalar(share);
+    },
+  };
+}
+
 // A whole car, ready to drive: the vehicle, its glow and shadow on the road, flames and shield.
 export function buildCar(id, reflect, color = VEHICLES[id].color) {
   const car = new THREE.Group();

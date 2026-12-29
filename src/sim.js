@@ -1,7 +1,8 @@
 // The whole game without any drawing, so it can also run in tests.
 import { createCar, stepCar, placeCar, readHeading } from './car.js';
 import { arenaOf, buildArena, isArena, START } from './arena.js';
-import { buildTrack, grid, trace, trackOf } from './track.js';
+import { buildTrack, grid, runUp, trace, trackOf } from './track.js';
+import { isTrial, mapOf, readLap, recordLap } from './lap.js';
 import { createWeapons, armed } from './weapons.js';
 import { createPowerups } from './powerups.js';
 import { clamp } from './math.js';
@@ -18,7 +19,8 @@ const idle = { steer: 0, throttle: 0, brake: 0 };
 const STANDING_START = 3; // seconds the first lap loses getting up to speed
 
 // place: 'arena' is free driving on your own. The id of an arena is a fight there, and the id of a map is a race there,
-// both against the computer drivers. 'pitch' is car football, with the first of them in your team.
+// both against the computer drivers. 'trial-' and a map is ghost mode: you alone there, against your best lap (see lap.js).
+// 'pitch' is car football, with the first of them in your team.
 // party: when friends play along, { humans: [true, true, false, false], seat, ghost, locals }. The first seats are on the device that runs the game,
 // one unless locals says how many share it, each with a phone as the joystick.
 // On a friend's device the game is a ghost: it drives and collides like the real one, so steering answers at once, and src/net.js keeps
@@ -27,16 +29,17 @@ export function createSim(RAPIER, place = 'arena', random = Math.random, party =
   const world = new RAPIER.World({ x: 0, y: -14, z: 0 }); // a little heavy, so things land with a thud
   world.timestep = STEP;
   const fighting = isArena(place), football = isPitch(place), racing = !fighting && !football && place !== 'arena';
-  const track = racing ? trackOf(place) : null, arena = racing ? null : football ? pitchOf() : arenaOf(place);
+  const trial = racing && isTrial(place);
+  const track = racing ? trackOf(mapOf(place)) : null, arena = racing ? null : football ? pitchOf() : arenaOf(place);
   const ground = racing ? buildTrack(RAPIER, world, track) : buildArena(RAPIER, world, arena);
   const ball = football ? buildBall(RAPIER, world) : null;
   if (ball) ground.things.push({ kind: 'ball', body: ball, r: BALL.r, at: { x: 0, y: BALL.r, z: 0, turn: 0 } });
   // Your own driver only takes over after the finish, to roll the car to a stop.
   const { humans = [true], seat: mine = 0, ghost = false, locals = 1 } = party ?? {}, alone = !racing && !fighting && !football;
-  const seats = [{ share: 1, lane: 0, corner: 0.8 }, ...DRIVERS].slice(0, alone ? humans.length : 4)
+  const seats = [{ share: 1, lane: 0, corner: 0.8 }, ...DRIVERS].slice(0, trial ? 1 : alone ? humans.length : 4)
     .map((s, seat) => ({ ...s, seat, human: Boolean(humans[seat]), name: seat === mine && locals < 2 ? 'You' : humans[seat] ? `P${seat + 1}` : s.name }));
   // You start at the back, so there is always someone to catch.
-  const starts = racing ? seats.map((_, i) => grid(track, party ? DRIVERS.length - i : i ? i - 1 : DRIVERS.length))
+  const starts = trial ? [runUp(track)] : racing ? seats.map((_, i) => grid(track, party ? DRIVERS.length - i : i ? i - 1 : DRIVERS.length))
     : alone ? seats.map((_, i) => ({ ...START, z: START.z + (i % 2 ? 4 : -4) * Math.ceil(i / 2) })) : arena.spawns;
   const bySeat = seats.map(({ name, seat, human, share, lane, corner = share }, i) => ({
     name, seat, human,
@@ -55,7 +58,7 @@ export function createSim(RAPIER, place = 'arena', random = Math.random, party =
   const news = [];
   const hear = (kind, what) => { if (!ghost && news.length < 60) news.push({ y: height((what.at ? what : what.racer)?.at), ...what, kind }); };
   const weapons = createWeapons({ track, arena, racers, things: ground.things, harm: fighting ? (...hit) => fight.harm(...hit) : null }, hear);
-  const power = createPowerups({ track, arena, racers, things: ground.things, weapons, random }, hear);
+  const power = createPowerups({ track, arena, racers, things: ground.things, weapons, random, only: trial ? 'nitro' : '' }, hear);
   const putBack = (r, at) => { placeCar(r.car, at); r.car.body.setEnabled(true); r.gear = armed(); r.driver?.reset(); };
   const fight = fighting ? createFight({
     racers,
@@ -68,11 +71,12 @@ export function createSim(RAPIER, place = 'arena', random = Math.random, party =
   if (football) for (const r of racers) if (r !== you) r.driver = createKicker({ pitch: arena, ball, side: r.team ? -1 : 1, random });
 
   let drove = []; // the level of each of your laps in this race
+  let writing = null; // the lap you are on, as it is written down
   const sim = {
     news, shots: weapons.shots, pickups: power.pickups, missiles: power.missiles, slicks: power.slicks,
     ghost, bySeat, ball, party,
     players: racers.slice(0, locals), // those you see on this device
-    place, track, arena, fight, match, height, world, car, racers, things: ground.things,
+    place, track, trial, arena, fight, match, height, world, car, racers, things: ground.things,
     driftTime: 0, bestDrift: 0,
     bump: 0,         // size of the knock in the latest step, as a change of speed in m/s
     clock: 0,        // race time in seconds, negative during the countdown
@@ -81,6 +85,9 @@ export function createSim(RAPIER, place = 'arena', random = Math.random, party =
     races: [],           // the level you drove at in your last races, newest first
     skill: SKILL,    // how good the drivers are in the arena and in football, from 0 to 1
     skillBefore: SKILL,
+    record: null,    // your best lap here, from readLap
+    toBeat: 0,       // and its time when this race began
+    times: [],       // your laps in this race
 
     step(input) {
       if ((racing || fighting || football) && !match?.stopped) sim.clock += STEP;
@@ -151,7 +158,18 @@ export function createSim(RAPIER, place = 'arena', random = Math.random, party =
       sim.setLevel(levelFrom(races));
     },
 
+    // Your best lap here, as it was kept on this device.
+    setRecord(saved) { sim.record = readLap(track, saved); },
+
+    // Ghost mode: where the ghost is, this many seconds before the latest step. Null while there is none.
+    ghostPose: (late = 0) => (chasing() ? sim.record.pose(Math.max(0, sim.clock - you.lapStart - late)) : null),
+    // How many seconds you are behind it, or ahead of it when less than 0
+    behind: () => (chasing() ? sim.clock - you.lapStart - sim.record.timeAt(you.total - you.laps * track.length) : null),
+
     reset() {
+      writing = null;
+      sim.toBeat = sim.record?.time ?? 0;
+      sim.times = [];
       sim.before = sim.level;
       sim.skillBefore = sim.skill;
       fight?.reset();
@@ -185,6 +203,8 @@ export function createSim(RAPIER, place = 'arena', random = Math.random, party =
     // First to last. Those who have finished keep their place.
     order: () => ((fight ?? match)?.order() ?? [...racers].sort((a, b) => (a.finish || Infinity) - (b.finish || Infinity) || b.total - a.total)),
   };
+
+  const chasing = () => trial && sim.record && you.laps >= 0 && !you.finish;
 
   function countDrift() {
     const sideways = Math.abs(car.slip) > 0.17 && Math.hypot(car.vx, car.vz) > 7;
@@ -243,12 +263,26 @@ export function createSim(RAPIER, place = 'arena', random = Math.random, party =
           const time = sim.clock - r.lapStart;
           r.bestLap = r.bestLap ? Math.min(r.bestLap, time) : time;
           if (lap >= LAPS) r.finish = sim.clock;
-          if (r === you) adapt(time, lap === 1);
+          if (r === you && !trial) adapt(time, lap === 1);
+          if (r === you) keep(time);
         }
-        r.lapStart = lap > 0 ? sim.clock : 0;
+        r.lapStart = lap > 0 || trial ? sim.clock : 0;
+        // The first lap of a race starts from a standstill, so it is never the best.
+        if (r === you && !party) writing = r.finish || !(lap > 0 || trial) ? null : recordLap(STEP);
       }
     }
+    writing?.step(spot());
     checkWay();
+  }
+
+  const spot = () => { const { x, z } = car.body.translation(); return { x, z, heading: readHeading(car.body) }; };
+
+  // The end of one of your laps. The best one becomes the ghost.
+  function keep(time) {
+    sim.times.push(time);
+    const saved = writing?.done(spot(), time, you.vehicle), best = saved && (!sim.record || time < sim.record.time) ? readLap(track, saved) : null;
+    if (best) sim.record = best;
+    if (saved) hear('lap', { racer: you, trial, saved: best && saved });
   }
 
   function checkWay() {

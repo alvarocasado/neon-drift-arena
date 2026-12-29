@@ -134,6 +134,13 @@ export function grid(track, place) {
   return { ...track.spot(i, place % 2 ? 3.6 : -3.6), heading: Math.atan2(p.tx, p.tz) };
 }
 
+// In ghost mode you start this far back, alone, so that the first lap also starts at full speed.
+const RUN_UP = 110;
+export function runUp(track) {
+  const i = track.count - Math.round(RUN_UP / track.gap), p = track.list[i];
+  return { ...track.spot(i, 0), heading: Math.atan2(p.tx, p.tz) };
+}
+
 // Loose things at the edges, on the outside of corners, where only a wide slide meets them.
 function layout(track) {
   const things = [];

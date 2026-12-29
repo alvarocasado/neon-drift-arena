@@ -2,7 +2,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { buildFootball } from './ball.js';
 import { CAR } from './car.js';
-import { buildCar, reflections } from './cars.js';
+import { buildCar, buildGhost, reflections } from './cars.js';
 import { buildHealth, buildMarks, buildPowerups, buildShots, buildSmoke, buildTrails } from './effects.js';
 import { turnTo } from './math.js';
 import { NIGHT, calm, discard, rainbow } from './paint.js';
@@ -39,7 +39,7 @@ export function createView(canvas) {
   const marks = buildMarks(scene);
   const smoke = buildSmoke(scene);
   const moveShots = buildShots(scene), trails = buildTrails(scene);
-  let sim, stage, models = [], surround, moveThings, powerups, moveHealth, moveBall;
+  let sim, stage, models = [], ghost = null, ghostCar = '', surround, moveThings, powerups, moveHealth, moveBall;
 
   // From above, a bridge would hide you while you drive under it. Then everything over this height is left out.
   const lid = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e4);
@@ -86,6 +86,24 @@ export function createView(canvas) {
       marks.draw(n * 2 + i, x, pose.y, z);
       if (Math.random() < dt * 26) smoke.puff(x, pose.y + 0.3, z);
     });
+  }
+
+  // Your best lap, driving along in ghost mode. It gets thinner close to you, so it is never in the way.
+  function moveGhost(pose, { x, z }, dt) {
+    if (pose && ghostCar !== sim.record.car) {
+      if (ghost) { stage.remove(ghost.car); discard(ghost.car); }
+      ghostCar = sim.record.car;
+      ghost = buildGhost(ghostCar, reflect);
+      stage.add(ghost.car);
+    }
+    if (!ghost) return;
+    ghost.car.visible = Boolean(pose);
+    if (!pose) return;
+    const { car, wheels, radius, fade } = ghost, went = Math.hypot(pose.x - car.position.x, pose.z - car.position.z);
+    for (const { roll } of wheels) roll.rotation.x += Math.min(went, 60 * dt) / radius;
+    car.position.set(pose.x, pose.y, pose.z);
+    car.rotation.set(-pose.climb, pose.heading, 0);
+    fade(THREE.MathUtils.clamp(Math.hypot(pose.x - x, pose.z - z) / 7, 0.3, 1));
   }
 
   // Over the start, looking slowly left and right, to show the place itself.
@@ -207,6 +225,8 @@ export function createView(canvas) {
         scene.remove(stage);
         discard(stage);
         models = [];
+        ghost = null;
+        ghostCar = '';
       }
       stage = new THREE.Group();
       scene.add(stage);
@@ -235,6 +255,7 @@ export function createView(canvas) {
         // Blink while nothing can hit this car
         body.visible = !out && (!gear.safe || calm || Math.floor(gear.safe * 12) % 3 > 0);
       });
+      moveGhost(parade ? null : sim.ghostPose(late), poses[0], dt);
       moveShots(sim);
       powerups.move(dt);
       trails.move(poses, sim.racers, models, dt);

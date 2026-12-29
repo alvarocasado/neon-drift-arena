@@ -26,12 +26,14 @@ const spots = (track, arena) => (track
   ? track.rows.flatMap((at) => [-5.2, 0, 5.2].map((side) => track.spot(Math.round(at * track.count), side)))
   : arena.pickups.map(([x, z]) => ({ x, y: 0, z })));
 
-export function createPowerups({ track, arena, racers, things, weapons, random }, hear) {
+// only: the one kind there is, when it isn't all of them
+export function createPowerups({ track, arena, racers, things, weapons, random, only = '' }, hear) {
   const pickups = spots(track, arena).map((p) => ({ ...p, kind: null, gone: 0 }));
   const missiles = [], slicks = [];
   // Deal the kinds out like cards, so all five keep turning up.
   let deck = [];
   const deal = () => {
+    if (only) return only;
     if (!deck.length) deck = KINDS.map((k) => [random(), k]).sort((a, b) => a[0] - b[0]).map(([, k]) => k);
     return deck.pop();
   };

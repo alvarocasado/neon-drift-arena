@@ -4,17 +4,21 @@ A neon car game that runs in the browser on a phone, tablet or laptop.
 
 **Play:** https://alvarocasado.github.io/neon-drift-arena/
 
-Race three laps against three computer drivers, fight them in one of five arenas, play car football, or take the place to yourself in free drive.
+Race three laps against three computer drivers, chase the ghost of your own best lap, fight them in one of five arenas, play car football, or take the place to yourself in free drive.
 
 In the arena everyone fights everyone for three minutes. Shots, missiles and ramming take health. An empty health bar is a knockout, the car is back three seconds later, and the most knockouts wins.
 
 Football is two against two in the stadium: you and a computer team mate against two computer drivers. Push the ball into the pink goal with your car, or fire at it. There are no power-ups. The most goals in three minutes wins, and after a draw the next goal does.
 
-The game speaks in pictures, so it needs no translation: only the names of places, cars and drivers are words. The question mark on the start screen shows how to play. The start screen has Race, Arena, Football and Free drive. A race then asks for a map, a fight for an arena, and all four ask for a car. The maps are City Loop, three along Miami Beach at night, and a glowing swamp. Ocean Sprint is fast, Palm Twist is full of bends, Sunset Bridge crosses over itself, and Glow Glades has long bends to slide through. The game keeps your best times for each.
+The game speaks in pictures, so it needs no translation: only the names of places, cars and drivers are words. The question mark on the start screen shows how to play. The start screen has Race, Ghost, Arena, Football and Free drive. A race and Ghost then ask for a map, a fight for an arena, and all five ask for a car. The maps are City Loop, three along Miami Beach at night, and a glowing swamp. Ocean Sprint is fast, Palm Twist is full of bends, Sunset Bridge crosses over itself, and Glow Glades has long bends to slide through. The game keeps your best times for each.
+
+## Ghost
+
+You are alone on the map with a see-through copy of your car that drives your best lap there. A run-up before the line lets all three laps start at full speed, and the only power-up is nitro. While you drive you see how many seconds you are ahead (−) or behind (+). A quicker lap becomes the new ghost at once, so the next lap is against that one. The first time on a map there is no ghost yet, unless you have raced there: the second and third lap of a race count too. Your ghosts stay on your device. With friends or a second player, Ghost is a normal race.
 
 ## Stars
 
-A race or a fight gives three stars for the first place, two for the second and one for the third. A football match gives three for a win and one for a defeat. Stars unlock five colours for the car and five light trails, which you pick under the cars. They only change the look. In football your car has the colour of your team. Free drive and games with friends give no stars, but friends do see your colour and trail.
+A race or a fight gives three stars for the first place, two for the second and one for the third. A football match gives three for a win and one for a defeat. Stars unlock five colours for the car and five light trails, which you pick under the cars. They only change the look. In football your car has the colour of your team. Ghost, free drive and games with friends give no stars, but friends do see your colour and trail.
 
 ## Controls
 
@@ -76,6 +80,7 @@ The game was called Neon Drift Arena until December 2026. Its address, the saved
 - `src/ball.js`: how the ball, the goals and the arrow look
 - `src/maps.js`: the five maps. Each is a list of points the road runs through, with its pick-up spots, look and lap times.
 - `src/track.js`: turns a map into a road with walls, and tells where on it a car is. A bridge is only drawn high: the cars drive on flat ground, and those on it and under it can't touch.
+- `src/lap.js`: writes down your best lap on a map and lets the ghost drive it again. A lap that doesn't fit the road, for example after the map changed, is ignored.
 - `src/driver.js`: the computer drivers in a race. They follow a level set by your last five races, the newest counting most (your first race adjusts lap by lap). If a map or the car changes, measure the map's `laps` again (see below).
 - `src/weapons.js`: the gun and the boost. The numbers to tune are at the top.
 - `src/powerups.js`: the pick-ups and what each does. The numbers to tune are at the top.
