@@ -339,7 +339,7 @@ async function boot() {
   if (party.guest) remote.most = 1;
   const input = createInput({
     remote: remote.players[0],
-    stick: $('stick'), pads: { brake: $('brake'), boost: $('boost'), fire: $('fire'), use: $('use') }, touchLayer: $('touch'), onCamera: () => changeCamera(), onReset: restart,
+    stick: $('stick'), pads: { brake: $('brake'), boost: $('boost'), fire: $('fire'), use: $('use') }, both: $('both'), touchLayer: $('touch'), onCamera: () => changeCamera(), onReset: restart,
     onPause: () => (state === 'paused' ? show('driving') : inMenu() ? back() : pause()),
   });
   onPress($('camera'), () => changeCamera());

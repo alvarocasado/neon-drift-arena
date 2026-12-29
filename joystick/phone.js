@@ -31,7 +31,7 @@ blockZoom();
 dress();
 fill($('use'), pic('item'));
 addEventListener('contextmenu', (e) => e.preventDefault());
-const thumbs = createThumbs({ stick: $('stick'), pads: { brake: $('brake'), boost: $('boost'), fire: $('fire'), use: $('use') }, onChange: () => tell() });
+const thumbs = createThumbs({ stick: $('stick'), pads: { brake: $('brake'), boost: $('boost'), fire: $('fire'), use: $('use') }, both: $('both'), onChange: () => tell() });
 addEventListener('resize', thumbs.rest);
 
 // Send every move at once, but no more than about 80 times a second.
