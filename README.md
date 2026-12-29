@@ -52,6 +52,8 @@ Press the button with **two people** and let up to three friends scan the QR cod
 
 Open the game on a tablet or laptop, press the button with the **gamepad** and scan the QR code with the phone. Two players can share the big screen: the second phone scans the same code, and the screen is split. The first phone works the menus, colours and trails, and each player picks a car on their own phone. A computer driver takes over while a phone is away. All devices need internet to find each other, and it works best with both on the same wifi. The keyboard keeps working.
 
+The phone remembers the screen. The next time the game is open on both, the phone's start screen shows a button with the **tablet or laptop and the gamepad**: one tap and it is the joystick again. The cross beside it forgets that screen. On the big screen, the button with the **gamepad and a cross** under the QR code forgets all phones. Safari and an app on the home screen remember separately. The QR code opens Safari, so in the app press the gamepad button and type the code once.
+
 ## Install it
 
 - **iPhone and iPad:** open the link in Safari, tap Share, then Add to Home Screen.
@@ -101,7 +103,7 @@ The game was called Neon Drift Arena until December 2026. Its address, the saved
 - `src/view.js`: puts the picture together, and both cameras. `src/scenery.js` has the roads, the bridge and the city, `src/beach.js` Miami Beach at night with its made-up hotels, `src/glades.js` the glowing swamp, `src/effects.js` what comes and goes (shots, trails, smoke, power-ups), and `src/paint.js` the colours and glowing materials they share.
 - `src/math.js`, `src/page.js`: small helpers
 - `src/input.js`: touch and keyboard
-- `src/remote.js` and `joystick/`: the game's end and the phones' end of the joystick. `MOST` in `src/remote.js` is how many phones can play. `src/link.js` is what they share, and `src/screen.js` checks what a phone is told to show.
+- `src/remote.js` and `joystick/`: the game's end and the phones' end of the joystick. `MOST` in `src/remote.js` is how many phones can play. `src/finder.js` lets a phone find the screens it knows: each waits under a long code of its own, and only once a phone has been paired. `src/link.js` is what they share, and `src/screen.js` checks what a phone is told to show.
 - `sw.js`: offline copy. Add new files to its list.
 - `vendor/`: Three.js 0.188.0 (MIT), Rapier 0.21.0 (Apache 2.0), PeerJS (MIT) and qrcode-generator (MIT)
 

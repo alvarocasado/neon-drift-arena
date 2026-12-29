@@ -1,10 +1,12 @@
 // Shared by the game and the phone joystick page: how the two find each other.
 // PeerJS only introduces them. After that the phone talks straight to the game.
 export const ROOM = 'neon-drift-arena-';
+export const HOME = 'neon-drift-home-'; // where a screen waits for the phones it knows
 export const PARTY = 'neon-drift-friends-';
 export const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ'; // no I, L or O, which look like other things
 export const CODE = 5;
 export const LONG = 12; // for a link that nobody has to type, so it can't be guessed
+export const JOIN_KEY = 'neon-drift-join'; // the known screen that this phone is the joystick of
 export const cleanCode = (text, length = CODE) => [...String(text ?? '').slice(0, 99).toUpperCase()].filter((c) => LETTERS.includes(c)).join('').slice(0, length);
 
 // Keep the same code through a reload, so whoever was connected finds the way back.

@@ -39,11 +39,13 @@ input { font: inherit; font-size: 28px; font-weight: 700; letter-spacing: .2em; 
   <div>
     <h2 id="title"></h2>
     <p id="note" role="status"></p>
+    <div id="offer" hidden></div>
     <form id="join" hidden>
       <input id="code" aria-label="Code on the big screen" placeholder="ABCDE" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false">
       <button class="main" type="submit" style="width: 100%; margin-top: 12px" aria-label="Connect" data-icon="check"></button>
     </form>
     <div id="buttons"></div>
+    <button id="home" type="button" aria-label="Play on this phone" data-icon="home"></button>
   </div>
 </div>
 <script type="module" src="phone.js"></script>

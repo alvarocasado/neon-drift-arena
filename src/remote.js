@@ -1,21 +1,25 @@
 // The game's end of the phone joysticks: shows a QR code, then listens to the phones. Every phone is one player.
-import { ROOM, CODE, drawQr, loadScript, newCode, peerOptions, testPort } from './link.js';
+import { HOME, ROOM, CODE, LONG, cleanCode, drawQr, loadScript, newCode, peerOptions, testPort } from './link.js';
 import { BUSY, fill, pic, slots } from './icons.js';
 import { clamp } from './math.js';
-import { $, tab } from './page.js';
+import { $, kept, tab } from './page.js';
 
-const CODE_KEY = 'neon-drift-code';
+const CODE_KEY = 'neon-drift-code', HOME_KEY = 'neon-drift-home';
 const SILENCE = 1500; // ms without a word from the phone before it counts as gone
 
 const MOST = 2; // phones
+const RETRY = 10000; // ms before asking for our own long code again
 const PRESSES = { most: 4, each: 125 }; // buttons a phone can press at once, and ms until it can press one more
 
 // onChange hears about a phone that comes or goes, onPress about a button that player n pressed.
 export function createRemote({ onPress, onChange }) {
   const fresh = () => ({ on: false, steer: 0, brake: false, boost: false, fire: false, use: false, delay: null, id: null, line: null, heard: 0, newest: 0, trips: [], screen: {}, held: '', left: PRESSES.most, pressed: 0 });
-  const remote = { players: Array.from({ length: MOST }, fresh), most: MOST, get count() { return remote.players.filter((p) => p.on).length; }, show, open, hold, close };
+  const remote = { players: Array.from({ length: MOST }, fresh), most: MOST, get count() { return remote.players.filter((p) => p.on).length; }, show, open, hold, close, wait, forget, get known() { return Boolean(home); } };
   const { players } = remote;
   let peer = null, code = '';
+  // The long code that phones which were here before find this screen by. There is none until the first phone comes.
+  let home = cleanCode(kept.get(HOME_KEY), LONG), door = null, waiting = false;
+  if (home.length !== LONG) home = '';
 
   const say = (...parts) => fill($('link'), ...parts);
   const send = (p, message) => { if (p.line?.open) p.line.send(message); };
@@ -62,11 +66,7 @@ export function createRemote({ onPress, onChange }) {
       fill($('typed'), pic('web'), `${page.host}${page.pathname}`, { b: code });
       if (!remote.count) say(BUSY, slots('phone', 0, remote.most));
     });
-    p.on('connection', (c) => {
-      c.on('data', (m) => listen(c, m));
-      c.on('close', () => { const p = players.find((o) => o.line === c); if (p) lose(p); });
-    });
-    p.on('disconnected', () => setTimeout(() => { if (p === peer && !p.destroyed && p.disconnected) p.reconnect(); }, 1500));
+    answer(p, () => p === peer);
     p.on('error', (e) => {
       if (p !== peer) return;
       if (e.type === 'unavailable-id') { // our own code can stay taken for a moment after a reload
@@ -76,6 +76,46 @@ export function createRemote({ onPress, onChange }) {
         meet();
       } else if (!remote.count) say(BUSY, pic('lost'));
     });
+  }
+
+  function answer(p, current) {
+    p.on('connection', (c) => {
+      c.on('data', (m) => listen(c, m));
+      c.on('close', () => { const gone = players.find((o) => o.line === c); if (gone) lose(gone); });
+    });
+    p.on('disconnected', () => setTimeout(() => { if (current() && !p.destroyed && p.disconnected) p.reconnect(); }, 1500));
+  }
+
+  // From now on, be there for the phones that know this screen. Without any, nothing goes over the network.
+  function wait() { waiting = true; openDoor(); }
+  async function openDoor() {
+    if (!waiting || !home || (door && !door.destroyed)) return;
+    try { await loadScript('vendor/peerjs.min.js'); } catch { return; }
+    if (!home || (door && !door.destroyed)) return;
+    const p = door = new window.Peer(HOME + home, peerOptions);
+    answer(p, () => p === door);
+    // The code is taken while the game is open in another tab, and for a moment after a reload. Then we try again later.
+    p.on('error', (e) => { if (e.type === 'unavailable-id') p.destroy(); });
+  }
+  setInterval(() => { if (navigator.onLine) openDoor(); }, RETRY);
+
+  // Tells a phone how to find this screen the next time.
+  function introduce(p) {
+    if (!home) {
+      home = newCode(LONG);
+      kept.set(HOME_KEY, home);
+    }
+    if (kept.get(HOME_KEY) !== home) return; // nothing is kept here, or another tab changed it
+    send(p, { home, kind: matchMedia('(pointer: coarse)').matches ? 'tablet' : 'laptop' });
+    wait();
+  }
+
+  // Phones that were here before no longer find this screen, until they scan again.
+  function forget() {
+    home = '';
+    kept.remove(HOME_KEY);
+    door?.destroy();
+    door = null;
   }
 
   // A finger never gets near this limit. It is there for a device that floods the game with presses.
@@ -90,6 +130,7 @@ export function createRemote({ onPress, onChange }) {
 
   function listen(c, m) {
     if (!m || typeof m !== 'object') return;
+    if (m.knock) return c.send({ here: true, free: players.slice(0, remote.most).some((p) => !p.on) });
     if (m.hello) {
       // A phone that was here before gets its own place back.
       const id = typeof m.id === 'string' && m.id.length <= 40 ? m.id : null;
@@ -99,6 +140,7 @@ export function createRemote({ onPress, onChange }) {
       const back = p.on;
       Object.assign(p, { id, line: c, newest: 0, trips: [], delay: null, heard: performance.now(), on: true });
       say(connected());
+      introduce(p);
       if (back) send(p, { screen: p.screen }); else onChange(players.indexOf(p), true);
       return;
     }

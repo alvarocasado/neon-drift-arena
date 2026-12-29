@@ -3,7 +3,9 @@ import { keepAwake } from './awake.js';
 import { createSim, STEP } from './sim.js';
 import { createView } from './view.js';
 import { auto, createInput, blockZoom, onPress } from './input.js';
+import { createFinder } from './finder.js';
 import { createHud } from './hud.js';
+import { JOIN_KEY, testPort } from './link.js';
 import { createRemote } from './remote.js';
 import { ARENAS } from './arenas.js';
 import { TEAMS } from './football.js';
@@ -148,6 +150,8 @@ async function boot() {
     if ((state === 'maps' || state === 'cars') && !party.guest) drawSteps($(state).querySelector('.steps'), modes.item, Boolean(places[modes.item.id]), state);
     showPlace();
     tellPhone();
+    finder?.want(state === 'start');
+    if (state === 'pairing') $('forget').hidden = !remote.known;
     portal.playing(state === 'driving');
     party.now(inMenu() ? 'menu' : state === 'paused' ? 'paused' : 'driving');
   };
@@ -275,6 +279,13 @@ async function boot() {
   });
   const pause = () => { if (state === 'driving') show('paused'); };
   const showPhones = () => fill($('joystick'), pic('phone'), remote.count > 0 && [pic('check', { color: '#28f0e0' }), remote.count > 1 && remote.count]);
+  // A phone is too small to be the big screen for another phone. It can be the joystick of a screen it knows.
+  const small = Math.min(screen.width, screen.height) < 500;
+  const beJoystick = (home) => {
+    if (home) tab.set(JOIN_KEY, home); else tab.remove(JOIN_KEY);
+    location.href = `joystick/${testPort ? `?ps=${testPort}` : ''}`;
+  };
+  const finder = small && !portal.on && !party.guest ? createFinder({ box: $('offer'), onPick: beJoystick }) : null;
   const remote = createRemote({
     onPress: press,
     onChange: (n, on) => {
@@ -308,6 +319,7 @@ async function boot() {
   fill($('use'), pic('item'));
   fill($('share'), pic('share'));
   fill($('friends'), pic('friends'));
+  fill($('forget'), pic('phone'), pic('close'));
   showPhones();
   $('friends').onclick = () => { show('inviting'); party.invite(); };
   $('ready').onclick = () => show('start');
@@ -317,7 +329,8 @@ async function boot() {
   $('choose').onclick = choose;
   $('drive').onclick = start;
   $('toHome').onclick = $('undo').onclick = $('unpair').onclick = back;
-  $('joystick').onclick = () => { show('pairing'); remote.open(); };
+  $('joystick').onclick = () => { if (small) return beJoystick(); show('pairing'); remote.open(); };
+  $('forget').onclick = () => { remote.forget(); $('forget').hidden = true; };
   addEventListener('keydown', (e) => {
     const by = { ArrowLeft: -1, ArrowRight: 1 }[e.code];
     if (by && ['start', 'maps', 'cars'].includes(state)) row().step(by);
@@ -453,8 +466,12 @@ async function boot() {
   go.classList.remove('busy');
   go.innerHTML = icon('play');
   if (!party.guest) show('start');
-  // A phone is too small to be the big screen for another phone.
-  $('joystick').hidden = portal.on || Math.min(screen.width, screen.height) < 500;
+  // An app on the home screen of an iPhone doesn't know what Safari remembers, and a QR code opens Safari. So there a phone
+  // gets the button too: it leads to where you type the code, and from then on the app knows the screen.
+  const installed = navigator.standalone === true || !matchMedia('(display-mode: browser)').matches;
+  $('joystick').hidden = portal.on || (small && !installed);
+  if (small) $('joystick').setAttribute('aria-label', 'Use this phone as the joystick of a bigger screen');
+  else if (!portal.on) remote.wait();
   go.focus({ preventScroll: true });
   tab.remove('refreshed'); // see startFailed in index.html
   window.game = { sim, view, remote, party }; // handy for tuning from the browser console
