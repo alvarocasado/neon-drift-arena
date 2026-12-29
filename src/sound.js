@@ -5,8 +5,9 @@ const KEY = 'neon-drift-sound';
 const GEARS = [0, 9, 16, 24, 33, 44, 62]; // speed at which each gear ends, m/s
 
 export function createSound() {
-  let on = kept.get(KEY) !== 'off', ctx = null, out, noise, engine, rival, skid, rush, second = 99;
+  let on = kept.get(KEY) !== 'off', silent = false, ctx = null, out, noise, engine, rival, skid, rush, second = 99;
 
+  const level = () => (on && !silent ? 0.55 : 0);
   const glide = (param, value, time = 0.05) => param.setTargetAtTime(value, ctx.currentTime, time);
 
   function motor(type) {
@@ -47,7 +48,7 @@ export function createSound() {
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     const soft = ctx.createDynamicsCompressor();
     out = ctx.createGain();
-    out.gain.value = on ? 0.55 : 0;
+    out.gain.value = level();
     out.connect(soft).connect(ctx.destination);
     noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     noise.getChannelData(0).forEach((_, i, data) => { data[i] = Math.random() * 2 - 1; });
@@ -118,8 +119,13 @@ export function createSound() {
       on = !on;
       kept.set(KEY, on ? 'on' : 'off');
       wake();
-      if (ctx) glide(out.gain, on ? 0.55 : 0, 0.02);
+      if (ctx) glide(out.gain, level(), 0.02);
       return on;
+    },
+    // The site around the game wants silence, whatever the player chose here.
+    mute(yes) {
+      silent = yes;
+      if (ctx) glide(out.gain, level(), 0.02);
     },
 
     // Something happened in the game. The further away, the quieter.

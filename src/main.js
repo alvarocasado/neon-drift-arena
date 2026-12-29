@@ -13,10 +13,11 @@ import { turnTo } from './math.js';
 import { calm } from './paint.js';
 import { $, kept, tab } from './page.js';
 import { createParty } from './party.js';
+import { createPortal } from './portal.js';
 import { createSound } from './sound.js';
 import { CARS, lineup } from './vehicles.js';
 
-const CAR_KEY = 'neon-drift-car', SECOND_KEY = 'neon-drift-car-2', MAP_KEY = 'neon-drift-map', ARENA_KEY = 'neon-drift-place';
+const CAR_KEY = 'neon-drift-car', SECOND_KEY = 'neon-drift-car-2', MAP_KEY = 'neon-drift-map', ARENA_KEY = 'neon-drift-place', SEEN_KEY = 'neon-drift-seen';
 const go = $('go');
 
 async function boot() {
@@ -24,6 +25,7 @@ async function boot() {
   const sims = {}; // each place is built the first time you go there
   const view = createView($('view'));
   const hud = createHud(), sound = createSound();
+  const portal = createPortal({ onMute: (yes) => sound.mute(yes) });
   let sim, prev, now, left = 0, last = 0, quiet = 0, after = 0;
   // start, then maps for a race or a fight, then cars, then driving. Also paused, finished and pairing.
   let state = 'start';
@@ -122,6 +124,7 @@ async function boot() {
     view.show(inMenu());
     showPlace();
     tellPhone();
+    portal.playing(state === 'driving');
     party.now(inMenu() ? 'menu' : state === 'paused' ? 'paused' : 'driving');
   };
   const changeCamera = (n = 0) => {
@@ -145,6 +148,13 @@ async function boot() {
   // The menu: what to play, then the map or the arena, then the car. Each step is a carousel.
   const play = () => {
     const mode = modes.item.id;
+    // CrazyGames wants newcomers to play after one click. The next time they pick a map and a car.
+    if (portal.on && !kept.get(SEEN_KEY)) {
+      kept.set(SEEN_KEY, 1);
+      goTo(where[mode]);
+      $('hint').hidden = false;
+      return start();
+    }
     if (!places[mode]) return pickCar();
     $('pickPlace').textContent = mode === 'race' ? 'Pick a map' : 'Pick an arena';
     $('tracks').hidden = mode !== 'race';
@@ -263,6 +273,7 @@ async function boot() {
   addEventListener('keydown', (e) => {
     const by = { ArrowLeft: -1, ArrowRight: 1 }[e.code];
     if (by && inMenu()) row().step(by);
+    if (portal.on && e.code.startsWith('Arrow')) e.preventDefault(); // or the page around the game scrolls
   });
   // Switching app, locking the phone or taking a call pauses the game.
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
@@ -351,6 +362,7 @@ async function boot() {
 
     if (state === 'driving') {
       hud.draw(sim, view.views);
+      if (sim.clock > 7) $('hint').hidden = true;
       sim.players.forEach(({ gear }, n) => remote.hold(n, hud.held(n, gear.item, remote.players[n].on ? '' : 'E')));
     }
     if (state === 'finished') hud.results(sim);
@@ -379,7 +391,7 @@ async function boot() {
   go.disabled = false;
   go.textContent = 'Play';
   // A phone is too small to be the big screen for another phone.
-  $('joystick').hidden = Math.min(screen.width, screen.height) < 500;
+  $('joystick').hidden = portal.on || Math.min(screen.width, screen.height) < 500;
   go.focus({ preventScroll: true });
   tab.remove('refreshed'); // see startFailed in index.html
   window.game = { sim, view, remote, party }; // handy for tuning from the browser console
@@ -392,6 +404,6 @@ boot().catch((error) => {
 });
 
 // Lets the game be installed and played offline. See sw.js.
-if ('serviceWorker' in navigator) {
+if ('serviceWorker' in navigator && !document.documentElement.dataset.portal) {
   navigator.serviceWorker.register('sw.js').catch((error) => console.warn('Offline play is unavailable', error));
 }

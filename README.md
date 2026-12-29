@@ -1,4 +1,4 @@
-# Neon Drift Arena
+# Glowdrift Arena
 
 A neon car game that runs in the browser on a phone, tablet or laptop.
 
@@ -51,9 +51,15 @@ Open the game on a tablet or laptop, press **Use phone as joystick** and scan th
 
 After the first visit it also opens without internet.
 
+## The CrazyGames copy
+
+`node tools/crazygames.mjs` puts a copy for CrazyGames in `dist/crazygames`. It has no install, offline copy, friends or phone joystick, and a newcomer drives after one click. `src/portal.js` talks to the CrazyGames SDK.
+
 ## Working on it
 
 There is no build step. Serve the folder with any static server, for example `python3 -m http.server`, and open it. GitHub Pages publishes the `main` branch as it is.
+
+The game was called Neon Drift Arena until December 2026. Its address, the saved settings (`neon-drift-…`) and the phone codes keep that name, so nothing anyone has stops working.
 
 - `src/car.js`: how the car drives and drifts. The numbers to tune are at the top.
 - `src/arenas.js`: the five arenas as lists: walls, blocks, loose things, pick-ups and starting places. Free drive uses the first.

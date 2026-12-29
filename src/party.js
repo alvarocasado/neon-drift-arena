@@ -20,7 +20,7 @@ const isCar = (n) => Number.isInteger(n) && n >= 0 && n < CARS.length;
 // onFriends: someone came or went. The others are for a friend's device: onStatus says how it stands before a game,
 // onRound starts one, and onMode follows the other device to the menu, into a pause and back.
 export function createParty({ onFriends, onStatus, onRound, onMode }) {
-  const joining = cleanCode(new URLSearchParams(location.search).get('join'), LONG);
+  const joining = document.documentElement.dataset.portal ? '' : cleanCode(new URLSearchParams(location.search).get('join'), LONG);
   const party = { guest: joining.length === LONG, size: 0, car: 0, cars: [], invite, join, leave, gather, begin, now, stepped, tell, follow, send };
   let peer = null, code = '', mode = 'menu', net = null, sent = 0;
 
@@ -75,7 +75,7 @@ export function createParty({ onFriends, onStatus, onRound, onMode }) {
 
   $('share').onclick = async () => {
     try {
-      if (navigator.share) await navigator.share({ title: 'Neon Drift Arena', text: 'Join my game', url: link() });
+      if (navigator.share) await navigator.share({ title: 'Glowdrift Arena', text: 'Join my game', url: link() });
       else { await navigator.clipboard.writeText(link()); $('share').textContent = 'Link copied'; }
     } catch { /* closed without sending */ }
   };

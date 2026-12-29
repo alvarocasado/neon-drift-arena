@@ -1,0 +1,19 @@
+<!doctype html><!-- One cover picture for a game site. tools/covers.cjs opens it with a map and a layout. --><meta charset=utf-8><style>*{margin:0}body{background:#05080f;overflow:hidden}canvas{position:absolute;inset:0;width:100vw;height:100vh}
+h1{position:absolute;left:0;right:0;text-align:center;font:italic 800 10vw/.92 Inter,"Noto Sans",sans-serif;letter-spacing:-.03em;color:#fff;text-shadow:0 0 .05em #28f0e0,0 0 .18em #28f0e0,0 0 .5em #ff3d7f}
+h1 i{color:#ff5c98;text-shadow:0 0 .05em #ff3d7f,0 0 .25em #ff3d7f,0 0 .5em #05080f}</style><canvas id=c></canvas><h1 id=t></h1>
+<script type=module>
+import * as THREE from '/vendor/three.module.js';import RAPIER from '/vendor/rapier.mjs';
+import {createSim} from '/src/sim.js';import {buildCar,reflections} from '/src/cars.js';import {buildPlace} from '/src/scenery.js';import {CARS} from '/src/vehicles.js';
+CanvasRenderingContext2D.prototype.fillText=CanvasRenderingContext2D.prototype.strokeText=()=>{};await RAPIER.init();const q=new URLSearchParams(location.search),place=q.get('place')||'ocean';
+const r=new THREE.WebGLRenderer({canvas:c,antialias:true,preserveDrawingBuffer:true});r.toneMapping=THREE.NeutralToneMapping;r.setSize(innerWidth,innerHeight,false);
+const s=new THREE.Scene();s.background=new THREE.Color('#05080f');s.fog=new THREE.Fog('#05080f',70,190);s.add(new THREE.HemisphereLight('#dff6ff','#1c2a44',1.3));const sun=new THREE.DirectionalLight('#fff',1.6);s.add(sun);
+const sim=createSim(RAPIER,place),stage=new THREE.Group();s.add(stage);const sur=buildPlace(stage,sim);
+const P=sim.pose(),fx=Math.sin(P.heading),fz=Math.cos(P.heading),rx=fz,rz=-fx;
+const at=(f,x)=>[P.x+fx*f+rx*x,P.z+fz*f+rz*x];
+sun.position.set(...[at(20,-6)].flatMap(([a,b])=>[a-P.x,14,b-P.z]));
+const ref=reflections(r),tall=innerWidth<innerHeight,sq=innerWidth===innerHeight;
+const L=JSON.parse(q.get('l'));
+L.cars.forEach(([k,f,x,t])=>{const m=buildCar(CARS[k].id,ref,CARS[k].color);const[a,b]=at(f,x);m.car.position.set(a,P.y,b);m.car.rotation.y=P.heading+t;m.flames.visible=true;m.flames.scale.set(1,1,1);if(m.bubble)m.bubble.visible=false;stage.add(m.car)});
+sur(P,0);const cam=new THREE.PerspectiveCamera(L.fov,innerWidth/innerHeight,.3,320);const[a,b]=at(L.cam[0],L.cam[1]);cam.position.set(a,P.y+L.cam[2],b);const[d,e]=at(L.look[0],L.look[1]);cam.lookAt(d,P.y+L.look[2],e);r.render(s,cam);
+t.style.top=L.top+'vh';t.style.fontSize=L.size+'vw';t.innerHTML=L.title;window.ready=1;
+</script>
