@@ -9,7 +9,12 @@ export const BOOST = {
   lasts: 2.4,    // seconds from a full meter
   refill: 11,    // seconds to fill while driving
   drift: 2.2,    // drifting fills it this many times faster
+  most: 1.5,     // how full it gets with what long drifts earn, where 1 is a full meter
 };
+// A drift held this many seconds earns this much of the meter on top, once you come out of it without a crash.
+export const DRIFT = [{ held: 0.7, earns: 0.12 }, { held: 1.4, earns: 0.28 }, { held: 2.4, earns: 0.5 }];
+export const driftLevel = (held) => DRIFT.filter((d) => held >= d.held).length;
+const CRASH = 3; // a change of speed in m/s that ends a drift with nothing
 export const GUN = {
   speed: 75,     // m/s on top of the car's own
   reload: 0.45,  // seconds between shots
@@ -23,7 +28,7 @@ export const GUN = {
   mercy: 9,      // seconds after a hit when the computer drivers leave that car alone
 };
 
-export const armed = () => ({ boost: 0.5, boosting: false, reload: 0, safe: 0, mercy: 0, spent: false, item: null, held: 0, pressed: false, nitro: 0, shield: false, jam: 0, slide: 0 });
+export const armed = () => ({ boost: 0.5, drift: 0, boosting: false, reload: 0, safe: 0, mercy: 0, spent: false, item: null, held: 0, pressed: false, nitro: 0, shield: false, jam: 0, slide: 0 });
 
 // harm: takes health from a car that was hit, in arena mode.
 export function createWeapons({ track, arena, racers, things, harm }, hear) {
@@ -64,8 +69,23 @@ export function createWeapons({ track, arena, racers, things, harm }, hear) {
     r.gear.safe = GUN.safe;
     r.gear.mercy = GUN.mercy;
     r.gear.boosting = false;
+    r.gear.drift = 0;
     hear('hit', { x: p.x, z: p.z, racer: r, by });
     harm?.(r, by, hurt);
+  }
+
+  // Counts how long a player drifts, and pays for it at the end. The computer drivers do without, so they stay as good as they were.
+  function reward(r, speed, dt) {
+    const { gear, car } = r;
+    if (!r.human || r.finish || r.bump > CRASH) gear.drift = 0;
+    else if (car.drift) { if (Math.abs(car.slip) > 0.17 && speed > 7) gear.drift += dt; }
+    else if (gear.drift) {
+      const level = driftLevel(gear.drift), p = car.body.translation();
+      gear.drift = 0;
+      if (!level) return;
+      gear.boost = Math.min(BOOST.most, gear.boost + DRIFT[level - 1].earns);
+      hear('drift', { x: p.x, z: p.z, racer: r, size: level });
+    }
   }
 
   // A shot into a stack throws everything near it, so the whole thing scatters.
@@ -104,8 +124,10 @@ export function createWeapons({ track, arena, racers, things, harm }, hear) {
         const x = speed > 4 ? car.vx / speed : Math.sin(car.heading), z = speed > 4 ? car.vz / speed : Math.cos(car.heading);
         car.body.applyImpulse({ x: x * push, y: 0, z: z * push }, true);
       } else if (speed > 4) {
-        gear.boost = Math.min(1, gear.boost + (dt / BOOST.refill) * (car.drift ? BOOST.drift : 1));
+        gear.boost = Math.max(gear.boost, Math.min(1, gear.boost + (dt / BOOST.refill) * (car.drift ? BOOST.drift : 1)));
       }
+
+      reward(r, speed, dt);
 
       if (input.fire && !gear.jam && !gear.reload) {
         gear.reload = GUN.reload;

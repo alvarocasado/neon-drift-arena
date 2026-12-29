@@ -107,6 +107,7 @@ export function createSound() {
     jam: (v) => { for (let i = 0; i < 4; i++) tone(300 + (i % 2) * 500, 120, 0.12, 0.16 * v, 'square', i * 0.09); },
     slip: (v) => tone(700, 260, 0.5, 0.16 * v, 'triangle'),
     pick: (v, mine) => { if (mine) { tone(660, 662, 0.1, 0.25, 'triangle'); tone(990, 992, 0.2, 0.25, 'triangle', 0.08); } },
+    drift: (v, mine, { size }) => { if (mine) for (let i = 0; i <= size; i++) tone(440 * 1.26 ** i, 442 * 1.26 ** i, 0.12, 0.2, 'triangle', i * 0.06); },
     nitro: (v) => { crash(0.9, 0.5 * v, 3200); tone(120, 520, 0.7, 0.25 * v, 'sawtooth'); },
     shield: (v) => tone(320, 960, 0.35, 0.25 * v),
     missile: (v) => { crash(0.6, 0.5 * v, 2400); tone(420, 150, 0.5, 0.15 * v, 'sawtooth'); },

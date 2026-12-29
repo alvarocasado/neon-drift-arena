@@ -3,7 +3,7 @@ import * as THREE from '../vendor/three.module.js';
 import { buildFootball } from './ball.js';
 import { CAR } from './car.js';
 import { buildCar, buildGhost, reflections } from './cars.js';
-import { buildHealth, buildMarks, buildPowerups, buildShots, buildSmoke, buildTrails } from './effects.js';
+import { DRIFT_COLORS, buildDriftGlow, buildHealth, buildMarks, buildPowerups, buildShots, buildSmoke, buildTrails } from './effects.js';
 import { turnTo } from './math.js';
 import { NIGHT, calm, discard, rainbow } from './paint.js';
 import { buildPlace, buildThings } from './scenery.js';
@@ -38,7 +38,7 @@ export function createView(canvas) {
   lens.lookAt(0, 0.45, 0);
   const marks = buildMarks(scene);
   const smoke = buildSmoke(scene);
-  const moveShots = buildShots(scene), trails = buildTrails(scene);
+  const moveShots = buildShots(scene), trails = buildTrails(scene), driftGlow = buildDriftGlow(scene);
   let sim, stage, models = [], ghost = null, ghostCar = '', surround, moveThings, powerups, moveHealth, moveBall;
 
   // From above, a bridge would hide you while you drive under it. Then everything over this height is left out.
@@ -174,6 +174,8 @@ export function createView(canvas) {
     burst(x, y, z) { for (let i = 0; i < 10; i++) smoke.puff(x, y + 0.8, z, 4); },
     spark(x, y, z) { for (let i = 0; i < 4; i++) smoke.puff(x, y + 0.8, z, 2.5); },
     wave(x, y, z) { powerups.wave(x, y, z); },
+    // A drift paid out, this many steps up.
+    paid(x, y, z, level) { powerups.wave(x, y, z, DRIFT_COLORS[level], 2 + level); },
     // A knocked out car goes up in a ring of its own colour.
     boom(x, y, z, color) {
       powerups.wave(x, y, z, color, 11);
@@ -259,6 +261,7 @@ export function createView(canvas) {
       moveShots(sim);
       powerups.move(dt);
       trails.move(poses, sim.racers, models, dt);
+      driftGlow.move(poses, sim.racers, dt);
       smoke.move(dt);
       moveThings();
       const split = !parade && views.length > 1;
