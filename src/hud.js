@@ -347,17 +347,25 @@ export function createHud() {
       return race ? [cup, time(race)] : [];
     },
 
+    // goal: the map of the day when this game began, see rewards.js.
     // The stars a game brought, the way to the next prize, and what is new. dot draws a prize as a button.
-    stars(sim, rewards, dot) {
+    stars(sim, rewards, goal, dot) {
       const box = $('earned'), counts = !sim.party && !sim.trial && (sim.track || sim.fight || sim.match);
       box.hidden = !counts;
       if (!counts) return 0;
       const place = sim.match ? Number(sim.match.score[0] < sim.match.score[1]) : sim.order().indexOf(sim.racers[0]);
-      const { more, fresh } = rewards.earn(starsFor(place, Boolean(sim.match))), next = ahead(rewards.stars), old = ahead(rewards.stars - more);
+      const usual = starsFor(place, Boolean(sim.match)), bonus = place === 0 && sim.place === goal?.map ? rewards.reach(goal) : 0;
+      const { more, fresh } = rewards.earn(usual + bonus), next = ahead(rewards.stars), old = ahead(rewards.stars - more);
       const row = Object.assign(document.createElement('div'), { className: 'three', innerHTML: icon('star').repeat(3) });
       row.setAttribute('role', 'img');
       row.setAttribute('aria-label', `${more} stars`);
-      [...row.children].forEach((star, i) => { star.classList.toggle('on', i < more); star.style.animationDelay = `${0.25 + i * 0.22}s`; });
+      [...row.children].forEach((star, i) => { star.classList.toggle('on', i < usual); star.style.animationDelay = `${0.25 + i * 0.22}s`; });
+      if (bonus) {
+        const extra = Object.assign(document.createElement('span'), { className: 'bonus on' });
+        fill(extra, `+${bonus}`, pic('star'));
+        extra.style.animationDelay = `${0.25 + usual * 0.22}s`;
+        row.append(extra);
+      }
       box.replaceChildren(row);
       if (fresh.length) {
         const won = Object.assign(document.createElement('div'), { className: 'fresh' });
