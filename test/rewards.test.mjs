@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { COLORS, PAINTS, PRIZES, TRAILS, ahead, createRewards, starsFor } from '../src/rewards.js';
+import { COLORS, PAINTS, PRIZES, TRAILS, BONUS, ahead, createRewards, goalOf, starsFor } from '../src/rewards.js';
+import { MAPS } from '../src/maps.js';
 import { CARS } from '../src/vehicles.js';
 
 const device = (start = {}) => {
@@ -42,9 +43,31 @@ test('going through them skips what is locked', () => {
   assert.deepEqual(seen, [1, 0, 1]);
 });
 
+test('every day another map has the star, and all of them get their turn', () => {
+  const maps = Array.from({ length: 400 }, (_, i) => goalOf(new Date(2026, 11, 29 + i, i % 24)));
+  maps.slice(1).forEach(({ day, map }, i) => { assert.equal(day, maps[i].day + 1); assert.notEqual(map, maps[i].map); });
+  assert.equal(new Set(maps.slice(0, MAPS.length).map(({ map }) => map)).size, MAPS.length);
+  assert.deepEqual(goalOf(new Date(2026, 11, 29, 0, 0)), goalOf(new Date(2026, 11, 29, 23, 59)));
+});
+
+test('the goal of a day counts once, also after closing the game', () => {
+  device();
+  const evening = new Date(2026, 11, 29, 23, 58), morning = new Date(2026, 11, 30, 0, 3);
+  let mine = createRewards();
+  const goal = mine.goal(evening);
+  assert.equal(mine.reach(goal), BONUS);
+  assert.equal(mine.reach(goal), 0);
+  mine = createRewards();
+  assert.equal(mine.goal(evening), null);
+  assert.equal(mine.reach(goal), 0);
+  assert.equal(mine.reach(mine.goal(morning)), BONUS);
+  assert.equal(mine.reach(null), 0);
+});
+
 test('odd things on the device do no harm', () => {
   for (const stars of ['-5', 'many', '', 'NaN']) {
-    device({ 'neon-drift-stars': stars, 'neon-drift-paint': 'rainbow', 'neon-drift-trail': '__proto__' });
+    device({ 'neon-drift-stars': stars, 'neon-drift-paint': 'rainbow', 'neon-drift-trail': '__proto__', 'neon-drift-daily': stars });
+    assert.ok(createRewards().goal());
     const mine = createRewards();
     assert.deepEqual([mine.stars, mine.on.paint, mine.on.trail], [0, 0, 0], stars);
   }

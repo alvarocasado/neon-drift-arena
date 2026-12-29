@@ -20,7 +20,7 @@ You are alone on the map with a see-through copy of your car that drives your be
 
 ## Stars
 
-A race or a fight gives three stars for the first place, two for the second and one for the third. A football match gives three for a win and one for a defeat. Stars unlock five colours for the car and five light trails, which you pick under the cars. They only change the look. In football your car has the colour of your team. Ghost, free drive and games with friends give no stars, but friends do see your colour and trail.
+A race or a fight gives three stars for the first place, two for the second and one for the third. A football match gives three for a win and one for a defeat. Every day another race map has a gold star on its card: the first race you win there that day gives three stars more. Stars unlock five colours for the car and five light trails, which you pick under the cars. They only change the look. In football your car has the colour of your team. Ghost, free drive and games with friends give no stars, but friends do see your colour and trail.
 
 ## Controls
 
@@ -101,7 +101,7 @@ The game was called Neon Drift Arena until December 2026. Its address, the saved
 - The first lines of both pages list where scripts and connections may come from (a content security policy). After changing the script inside `index.html`, run the tests: they give the new `sha256` to put there.
 - `src/hud.js`: what you see while driving, the results and your best scores
 - `src/icons.js`: every picture in the menus and while driving. `fill` puts pictures and texts in an element, and `data-icon` in the pages does the same for one picture. Give a button without a text an `aria-label`, which screen readers say.
-- `src/rewards.js`: the stars, and the colours and trails they unlock. To add one, add it to `PAINTS` or `TRAILS` with the stars it takes.
+- `src/rewards.js`: the stars, and the colours and trails they unlock. To add one, add it to `PAINTS` or `TRAILS` with the stars it takes. Also the map of the day.
 - `src/help.js`: how to play, in pictures
 - `src/menu.js`: the carousels in the menu, what is drawn on their cards, and the colours and trails. The steps of the menu are in `src/main.js`.
 - `src/view.js`: puts the picture together, and both cameras. `src/scenery.js` has the roads, the bridge and the city, `src/beach.js` Miami Beach at night with its made-up hotels, `src/glades.js` the glowing swamp, `src/effects.js` what comes and goes (shots, trails, smoke, power-ups), and `src/paint.js` the colours and glowing materials they share.
