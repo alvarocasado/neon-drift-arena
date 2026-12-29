@@ -51,6 +51,10 @@ Open the game on a tablet or laptop, press **Use phone as joystick** and scan th
 
 After the first visit it also opens without internet.
 
+## The CrazyGames copy
+
+`node tools/crazygames.mjs` puts a copy for CrazyGames in `dist/crazygames`. It has no install, offline copy, friends or phone joystick, and a newcomer drives after one click. `src/portal.js` talks to the CrazyGames SDK.
+
 ## Working on it
 
 There is no build step. Serve the folder with any static server, for example `python3 -m http.server`, and open it. GitHub Pages publishes the `main` branch as it is.
