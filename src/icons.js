@@ -12,6 +12,7 @@ const ICONS = {
   again: line('M19.5 12a7.5 7.5 0 1 1-2.4-5.5M17.6 2.6v4.3h-4.3'),
   pause: solid('M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z'),
   sound: solid('M3 9h4l5-4.5v15L7 15H3z') + line('M15.5 9a4 4 0 0 1 0 6M18 6a8.3 8.3 0 0 1 0 12'),
+  music: line('M9 18V5.5l11-2.5v12.5') + line('M9 9.5L20 7') + spot(6.4, 18, 2.8) + spot(17.4, 15.5, 2.8),
   mute: solid('M3 9h4l5-4.5v15L7 15H3z') + line('M16 9.5l5 5M21 9.5l-5 5'),
   help: line('M8.5 8.5a3.6 3.6 0 1 1 5.3 3.2c-1.2.7-1.8 1.3-1.8 2.8') + spot(12, 18.6, 1.4),
   share: line('M12 15V3.5M8 7l4-3.5L16 7M6 11H5v9.5h14V11h-1'),

@@ -1,7 +1,7 @@
 import RAPIER from '../vendor/rapier.mjs';
 import { keepAwake } from './awake.js';
 import { cheer } from './cheer.js';
-import { createSim, STEP } from './sim.js';
+import { LAPS, STEP, createSim } from './sim.js';
 import { createView } from './view.js';
 import { auto, createInput, blockZoom, onPress } from './input.js';
 import { createFinder } from './finder.js';
@@ -13,7 +13,7 @@ import { ARENAS } from './arenas.js';
 import { TEAMS } from './football.js';
 import { MAPS } from './maps.js';
 import { dailyMap, dayOf, slotOf } from './daily.js';
-import { mapOf, trialOf } from './lap.js';
+import { isTrial, mapOf, trialOf } from './lap.js';
 import { MODES, createCarousel, createDot, drawArena, drawLooks, drawRoad, drawSteps, nameOf } from './menu.js';
 import { drawHelp } from './help.js';
 import { BUSY, dress, fill, icon, pic } from './icons.js';
@@ -23,6 +23,7 @@ import { $, kept, tab } from './page.js';
 import { createParty } from './party.js';
 import { createPortal } from './portal.js';
 import { BONUS, COLORS, PAINTS, TRAILS, createRewards } from './rewards.js';
+import { songOf } from './songs.js';
 import { createSound } from './sound.js';
 import { CARS, lineup } from './vehicles.js';
 
@@ -96,7 +97,7 @@ async function boot() {
   // What the phone joystick shows in each state: buttons that press the ones here, or move the carousel.
   const phoneButtons = { start: ['go', 'last', 'next'], maps: ['choose', 'last', 'next', 'toHome'], cars: ['drive', 'last', 'next', 'paint', 'trail', 'undo'], paused: ['resume', 'restart', 'sound', 'exit'], finished: ['again', 'change', 'leave'], driving: ['camera', 'pause'], pairing: ['go'], inviting: ['ready'], help: ['gotIt'], hold: [] };
   // Their pictures, and a text where there is a name to show.
-  const viewIcon = (n = 0) => (view.mode(n) === 'top' ? 'car' : 'above'), changeIcon = () => (places[modes.item.id] ? 'map' : 'car'), soundIcon = () => (sound.on ? 'sound' : 'mute');
+  const viewIcon = (n = 0) => (view.mode(n) === 'top' ? 'car' : 'above'), changeIcon = () => (places[modes.item.id] ? 'map' : 'car'), soundIcon = () => ({ on: 'music', effects: 'sound', off: 'mute' })[sound.choice];
   const PICTURES = { go: () => modes.item.icon, choose: () => (row().item.date ? 'day' : 'check'), drive: 'play', next: 'next', last: 'back', toHome: 'undo', undo: 'undo', paint: 'paint', trail: 'trail', resume: 'play', restart: 'again', again: 'again', change: changeIcon, sound: soundIcon, exit: 'home', leave: 'home', camera: viewIcon, pause: 'pause', ready: 'next', gotIt: 'check' };
   const NAMES = { choose: () => String(row().item.date ?? row().item.name), drive: () => garage.item.name };
   const phoneButton = (id) => [id, NAMES[id]?.() ?? '', typeof PICTURES[id] === 'function' ? PICTURES[id]() : PICTURES[id]];
@@ -345,7 +346,7 @@ async function boot() {
   onPress($('pause'), pause);
   $('resume').onclick = () => show('driving');
   $('restart').onclick = $('again').onclick = restart;
-  const nameSound = () => { for (const id of ['sound', 'soundToo']) { fill($(id), pic(soundIcon())); $(id).setAttribute('aria-label', sound.on ? 'Sound on' : 'Sound off'); } };
+  const nameSound = () => { for (const id of ['sound', 'soundToo']) { fill($(id), pic(soundIcon())); $(id).setAttribute('aria-label', { on: 'Music and sound', effects: 'Sound without music', off: 'Silent' }[sound.choice]); } };
   nameSound();
   $('sound').onclick = $('soundToo').onclick = () => { sound.toggle(); sound.tap('tap'); nameSound(); tellPhone(); };
   // Every button of the menu makes a sound, also when the phone presses it. The carousels do that by themselves when they move.
@@ -496,6 +497,17 @@ async function boot() {
     return { x: mix('x'), y: mix('y'), z: mix('z'), climb: mix('climb'), heading: a.heading + turnTo(a.heading, b.heading) * t };
   });
 
+  // The last lap, or the last half minute of a fight or a match. The music goes faster.
+  const last30 = (rules) => rules.left(sim.clock) < 30;
+  const hurry = () => {
+    if (sim.track) return !isTrial(sim.place) && sim.clock > 0 && !sim.racers[0].finish && sim.lap() === LAPS;
+    return sim.fight ? last30(sim.fight) : Boolean(sim.match) && last30(sim.match);
+  };
+  const playMusic = () => {
+    if (inMenu()) return sound.song('menu', { soon: state === 'cars' ? songOf(sim) : null });
+    sound.song(songOf(sim), { far: state !== 'driving' || sim.clock < 0 || replay.on, fast: hurry() });
+  };
+
   // In a race everyone on this screen gets to finish.
   const done = () => (sim.track ? sim.players : sim.racers.slice(0, 1)).every((r) => r.finish);
 
@@ -515,6 +527,7 @@ async function boot() {
     if (state === 'driving' && replay.ready && sim.match?.cheer > 0 && replay.waited > REPLAY.wait) startReplay();
     if (!showReplay(dt)) view.draw(between(left / STEP), [drive.brake > 0, remote.players[1].brake], dt, STEP - left);
     sound.update(sim, moving && !replay.on, drive.throttle);
+    playMusic();
     if (moving) view.pace(real);
 
     if (state === 'driving') {

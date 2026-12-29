@@ -38,6 +38,7 @@ A race or a fight gives three stars for the first place, two for the second and 
 | Use a power-up | The button with its picture | E or Enter |
 | Change view | Button at the top | C |
 | Pause | Button at the top | Esc or P |
+| Music and sound, only sound, or silent | The button with the note, also in the pause menu | |
 | Restart, or exit to the start screen | In the pause menu | R restarts |
 
 To drift, brake while you turn, let go of the brake, and keep steering into the slide. Straighten up to leave it. Boost refills as you drive, about twice as fast while drifting. Hold a drift for 0.7 seconds or more and you get extra boost when you come out of it: the longer the drift, the bigger the glow and the more you get. It can go over a full meter, which shows in pink. A crash or a hit loses it. A shot slows a car and shoves it aside.
@@ -96,7 +97,10 @@ The game was called Neon Drift Arena until December 2026. Its address, the saved
 - `src/powerups.js`: the pick-ups and what each does. The numbers to tune are at the top.
 - `src/vehicles.js`: the four vehicles, as lists of points. They are our own designs, and they all drive the same.
 - `src/cars.js`: builds the vehicles from those points, with their glow, flames and shield
-- `src/sound.js`: all the sound, made from waves and noise
+- `src/sound.js`: all the sound effects, made from waves and noise
+- `src/songs.js`: the music, written down as notes: one song for the menu, one for each kind of race map, one for the arenas and one for football. They are our own.
+- `src/synth.js`: turns a song into sound, about a second of work, which `src/band.js` does in a worker so the game doesn't stutter
+- `src/music.js`: plays the song that belongs to the place, muffled in the pause menu and faster at the end of a game
 - `src/awake.js`: keeps the screen on while playing
 - `src/cheer.js`: the paper that flies when you win. How the screens move is at the end of `style.css`.
 - `src/sim.js`: the game and race rules without any drawing
