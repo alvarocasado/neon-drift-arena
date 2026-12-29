@@ -92,6 +92,7 @@ The game was called Neon Drift Arena until December 2026. Its address, the saved
 - `src/cars.js`: builds the vehicles from those points, with their glow, flames and shield
 - `src/sound.js`: all the sound, made from waves and noise
 - `src/awake.js`: keeps the screen on while playing
+- `src/cheer.js`: the paper that flies when you win. How the screens move is at the end of `style.css`.
 - `src/sim.js`: the game and race rules without any drawing
 - `src/replay.js`: the slow-motion replays: what is kept of the last seconds, where the camera stands and how slow it goes. The game goes on underneath, so `cheer` in `src/football.js` has to be long enough for one.
 - `src/party.js`: friends who join from their own devices: the invitation, who sits where, and what is sent when. Raise `VERSION` there when the messages change.

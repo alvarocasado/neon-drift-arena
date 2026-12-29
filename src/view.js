@@ -46,7 +46,7 @@ export function createView(canvas) {
   renderer.clippingPlanes = [lid];
 
   // Each player on this screen has a view of their own.
-  const eyes = Array.from({ length: 4 }, () => ({ camera: new THREE.PerspectiveCamera(60, 1, 0.3, 320), mode: 'chase', camYaw: 0, blend: 0, shake: 0, wide: 0 }));
+  const eyes = Array.from({ length: 4 }, () => ({ camera: new THREE.PerspectiveCamera(60, 1, 0.3, 320), mode: 'chase', camYaw: 0, blend: 0, shake: 0, wide: 0, fly: 0 }));
   let views = [[0, 0, 1, 1]], parade = false;
   let ratio = Math.min(devicePixelRatio || 1, 2), slow = 0;
 
@@ -128,15 +128,33 @@ export function createView(canvas) {
     fade(THREE.MathUtils.clamp(Math.hypot(pose.x - x, pose.z - z) / 7, 0.3, 1));
   }
 
-  // Over the start, looking slowly left and right, to show the place itself.
-  function lookAround(camera, { x, y, z, heading }) {
+  // Over the start, looking slowly left and right, to show the place itself. lift: how much higher up the picture is, from 0 to 1.
+  function lookAround(camera, { x, y, z, heading }, lift = 1) {
     const tall = camera.aspect < 1, turn = heading + (calm ? 0 : Math.sin(performance.now() / 4500) * 0.5);
     const fx = Math.sin(turn), fz = Math.cos(turn);
     camera.up.set(0, 1, 0);
     camera.position.set(x - fx * 9, y + 6.5, z - fz * 9);
     camera.lookAt(x + fx * 20, y + 2, z + fz * 20);
     camera.fov = tall ? 72 : 55;
-    camera.setViewOffset(across, down, 0, down * (tall ? 0.2 : 0.16), across, down); // higher up, where no card covers it
+    camera.setViewOffset(across, down, 0, down * (tall ? 0.2 : 0.16) * lift, across, down); // higher up, where no card covers it
+  }
+
+  // From the menu's view to the one you drive with, in a small arc.
+  const seat = new THREE.Vector3(), aim = new THREE.Quaternion();
+  function flyIn(eye, pose, dt) {
+    const { camera } = eye, { fov } = camera;
+    eye.fly = Math.max(0, eye.fly - dt / 1.3);
+    if (!eye.fly) { camera.clearViewOffset(); return; }
+    const left = eye.fly * eye.fly * (3 - 2 * eye.fly), arc = Math.sin(left * Math.PI) * 2.2;
+    seat.copy(camera.position);
+    aim.copy(camera.quaternion);
+    lookAround(camera, pose, left);
+    camera.position.lerp(seat, 1 - left);
+    camera.position.x += Math.cos(pose.heading) * arc;
+    camera.position.z -= Math.sin(pose.heading) * arc;
+    camera.quaternion.slerp(aim, 1 - left);
+    camera.fov = mix(fov, camera.fov, left);
+    camera.updateProjectionMatrix();
   }
 
   // In football the camera leans a little towards the ball.
@@ -184,6 +202,7 @@ export function createView(canvas) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
     }
+    if (eye.fly) flyIn(eye, pose, dt);
   }
 
   // The camera of a replay stands still and turns with what happens, closer when that is far away.
@@ -214,7 +233,13 @@ export function createView(canvas) {
     restart() { sim.players.forEach(({ car }, n) => { eyes[n].camYaw = car.heading; }); marks.clear(); trails.clear(); powerups.clear(); },
 
     // In the menu the camera shows the place instead of following you.
-    show(on) { parade = on; if (!on) eyes[0].camera.clearViewOffset(); },
+    show(on) {
+      if (parade && !on) {
+        eyes[0].fly = calm || views.length > 1 ? 0 : 1;
+        if (!eyes[0].fly) eyes[0].camera.clearViewOffset();
+      }
+      parade = on;
+    },
 
     // Draw one vehicle by itself, turned this far, on a canvas in the page.
     portrait(paper, vehicle, turn, color) {

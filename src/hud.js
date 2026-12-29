@@ -92,6 +92,7 @@ function createPanel(box) {
     cheer(who, clock) { cheer = { who, from: clock }; },
     enter(sim, you) {
       one('race').hidden = !sim.track && !sim.fight && !sim.match;
+      one('race').classList.toggle('ranked', !sim.trial); // the place or the score, which jumps when it changes
       one('health').hidden = !sim.fight;
       write('who', sim.players.length > 1 ? you.name : '');
       one('who').style.color = you.color;
@@ -362,7 +363,7 @@ export function createHud() {
       box.hidden = !counts;
       if (!counts) return 0;
       const place = sim.match ? Number(sim.match.score[0] < sim.match.score[1]) : sim.order().indexOf(sim.racers[0]);
-      const { more, fresh } = rewards.earn(starsFor(place, Boolean(sim.match))), next = ahead(rewards.stars);
+      const { more, fresh } = rewards.earn(starsFor(place, Boolean(sim.match))), next = ahead(rewards.stars), old = ahead(rewards.stars - more);
       const row = Object.assign(document.createElement('div'), { className: 'three', innerHTML: icon('star').repeat(3) });
       row.setAttribute('role', 'img');
       row.setAttribute('aria-label', `${more} stars`);
@@ -375,6 +376,7 @@ export function createHud() {
       } else if (next) {
         const way = Object.assign(document.createElement('div'), { className: 'way' }), bar = document.createElement('i'), done = document.createElement('i');
         done.style.width = `${Math.round(next.share * 100)}%`;
+        done.style.setProperty('--from', `${old.prize.id === next.prize.id && old.prize.kind === next.prize.kind ? Math.round(old.share * 100) : 0}%`);
         bar.append(done);
         const count = document.createElement('span');
         fill(count, pic('star', { color: GOLD }), `${rewards.stars}/${next.prize.stars}`);
