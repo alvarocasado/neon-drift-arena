@@ -107,11 +107,21 @@ export function createSound() {
     jam: (v) => { for (let i = 0; i < 4; i++) tone(300 + (i % 2) * 500, 120, 0.12, 0.16 * v, 'square', i * 0.09); },
     slip: (v) => tone(700, 260, 0.5, 0.16 * v, 'triangle'),
     pick: (v, mine) => { if (mine) { tone(660, 662, 0.1, 0.25, 'triangle'); tone(990, 992, 0.2, 0.25, 'triangle', 0.08); } },
+    drift: (v, mine, { size }) => { if (mine) for (let i = 0; i <= size; i++) tone(440 * 1.26 ** i, 442 * 1.26 ** i, 0.12, 0.2, 'triangle', i * 0.06); },
     nitro: (v) => { crash(0.9, 0.5 * v, 3200); tone(120, 520, 0.7, 0.25 * v, 'sawtooth'); },
     shield: (v) => tone(320, 960, 0.35, 0.25 * v),
     missile: (v) => { crash(0.6, 0.5 * v, 2400); tone(420, 150, 0.5, 0.15 * v, 'sawtooth'); },
     oil: (v) => tone(260, 90, 0.3, 0.3 * v),
     emp: (v) => { tone(80, 1400, 0.45, 0.25 * v, 'sawtooth'); crash(0.4, 0.4 * v, 5000); },
+  };
+
+  // Buttons and cards in the menu
+  const taps = {
+    move: () => tone(1250, 1100, 0.045, 0.09, 'triangle'),
+    tap: () => tone(700, 820, 0.07, 0.13, 'triangle'),
+    pick: () => { tone(520, 540, 0.09, 0.16, 'triangle'); tone(780, 800, 0.16, 0.16, 'triangle', 0.06); },
+    back: () => { tone(620, 600, 0.08, 0.13, 'triangle'); tone(415, 400, 0.13, 0.13, 'triangle', 0.05); },
+    no: () => tone(190, 150, 0.13, 0.2, 'square'),
   };
 
   return {
@@ -128,6 +138,8 @@ export function createSound() {
       silent = yes;
       if (ctx) glide(out.gain, level(), 0.02);
     },
+
+    tap(kind) { if (on && ctx?.state === 'running') taps[kind](); },
 
     // Something happened in the game. The further away, the quieter.
     hear(event, sim) {

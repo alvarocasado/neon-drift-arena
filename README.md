@@ -34,7 +34,7 @@ A race or a fight gives three stars for the first place, two for the second and 
 | Pause | Button at the top | Esc or P |
 | Restart, or exit to the start screen | In the pause menu | R restarts |
 
-To drift, brake while you turn, let go of the brake, and keep steering into the slide. Straighten up to leave it. Boost refills as you drive, about twice as fast while drifting. A shot slows a car and shoves it aside.
+To drift, brake while you turn, let go of the brake, and keep steering into the slide. Straighten up to leave it. Boost refills as you drive, about twice as fast while drifting. Hold a drift for 0.7 seconds or more and you get extra boost when you come out of it: the longer the drift, the bigger the glow and the more you get. It can go over a full meter, which shows in pink. A crash or a hit loses it. A shot slows a car and shoves it aside.
 
 Drive over a glowing sign to pick up a power-up. You hold one at a time.
 
@@ -90,6 +90,7 @@ The game was called Neon Drift Arena until December 2026. Its address, the saved
 - `src/cars.js`: builds the vehicles from those points, with their glow, flames and shield
 - `src/sound.js`: all the sound, made from waves and noise
 - `src/awake.js`: keeps the screen on while playing
+- `src/cheer.js`: the paper that flies when you win. How the screens move is at the end of `style.css`.
 - `src/sim.js`: the game and race rules without any drawing
 - `src/party.js`: friends who join from their own devices: the invitation, who sits where, and what is sent when. Raise `VERSION` there when the messages change.
 - `src/net.js`: packs the game for the friends' devices, and keeps their copies in line with it. A friend's own car answers at once and is nudged to where the game has it.

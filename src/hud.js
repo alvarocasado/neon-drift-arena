@@ -92,6 +92,7 @@ function createPanel(box) {
     cheer(who, clock) { cheer = { who, from: clock }; },
     enter(sim, you) {
       one('race').hidden = !sim.track && !sim.fight && !sim.match;
+      one('race').classList.toggle('ranked', !sim.trial); // the place or the score, which jumps when it changes
       one('health').hidden = !sim.fight;
       write('who', sim.players.length > 1 ? you.name : '');
       one('who').style.color = you.color;
@@ -103,7 +104,8 @@ function createPanel(box) {
     draw(sim, you) {
       const { car, gear: { boost } } = you, { clock } = sim;
       write('kmh', String(Math.round(Math.hypot(car.vx, car.vz) * 3.6)));
-      one('meter').firstElementChild.style.transform = `scaleX(${boost.toFixed(3)})`;
+      one('meter').firstElementChild.style.transform = `scaleX(${Math.min(1, boost).toFixed(3)})`;
+      one('meter').lastElementChild.style.transform = `scaleX(${Math.max(0, boost - 1).toFixed(3)})`; // earned by drifting, on top of a full one
       one('meter').classList.toggle('full', boost > 0.99);
       if (sim.fight) return drawFight(sim, you);
       if (sim.match) return drawMatch(sim, you);
@@ -120,6 +122,8 @@ function createPanel(box) {
       one('call').classList.toggle('small', clock >= 1);
       one('call').classList.toggle('good', Boolean(done));
     },
+    // The meter lights up when a drift fills it.
+    paid() { one('meter').animate([{ filter: 'brightness(2.4)' }, { filter: 'none' }], { duration: 600, easing: 'ease-out' }); },
     // A pink flash around the edge when you are hit.
     hurt() { one('hurt').animate([{ opacity: 0.9 }, { opacity: 0 }], { duration: 450, easing: 'ease-out' }); },
   };
@@ -249,6 +253,7 @@ export function createHud() {
     // n: which of the players on this screen
     knockedOut(racer, sim, n) { panels[n].cheer(racer, sim.clock); },
     hurt(n) { panels[n].hurt(); },
+    paid(n) { panels[n].paid(); },
 
     // The power-up a player holds. key is the key that uses it, when there is a keyboard.
     held(n, item, key) {
@@ -350,7 +355,7 @@ export function createHud() {
       if (!counts) return 0;
       const place = sim.match ? Number(sim.match.score[0] < sim.match.score[1]) : sim.order().indexOf(sim.racers[0]);
       const usual = starsFor(place, Boolean(sim.match)), bonus = place === 0 && sim.place === goal?.map ? rewards.reach(goal) : 0;
-      const { more, fresh } = rewards.earn(usual + bonus), next = ahead(rewards.stars);
+      const { more, fresh } = rewards.earn(usual + bonus), next = ahead(rewards.stars), old = ahead(rewards.stars - more);
       const row = Object.assign(document.createElement('div'), { className: 'three', innerHTML: icon('star').repeat(3) });
       row.setAttribute('role', 'img');
       row.setAttribute('aria-label', `${more} stars`);
@@ -369,6 +374,7 @@ export function createHud() {
       } else if (next) {
         const way = Object.assign(document.createElement('div'), { className: 'way' }), bar = document.createElement('i'), done = document.createElement('i');
         done.style.width = `${Math.round(next.share * 100)}%`;
+        done.style.setProperty('--from', `${old.prize.id === next.prize.id && old.prize.kind === next.prize.kind ? Math.round(old.share * 100) : 0}%`);
         bar.append(done);
         const count = document.createElement('span');
         fill(count, pic('star', { color: GOLD }), `${rewards.stars}/${next.prize.stars}`);

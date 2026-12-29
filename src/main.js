@@ -1,5 +1,6 @@
 import RAPIER from '../vendor/rapier.mjs';
 import { keepAwake } from './awake.js';
+import { cheer } from './cheer.js';
 import { createSim, STEP } from './sim.js';
 import { createView } from './view.js';
 import { auto, createInput, blockZoom, onPress } from './input.js';
@@ -137,7 +138,16 @@ async function boot() {
     other.show();
   };
   const inMenu = () => ['start', 'maps', 'cars', 'pairing', 'inviting', 'help'].includes(state);
+  // Which way the next screen comes in: from the right, from the left on the way back, or from the middle. See .cover in style.css.
+  const ORDER = ['start', 'maps', 'cars'];
+  const wayTo = (next) => {
+    const from = ORDER.indexOf(state), to = ORDER.indexOf(next);
+    return from < 0 || to < 0 ? 'in' : to < from ? 'back' : 'on';
+  };
+  // The picture jumps to another moment, so it comes back from the dark.
+  const cut = () => { if (!calm) $('view').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 450, easing: 'ease-out' }); };
   const show = (next) => {
+    if (next !== state) document.body.dataset.way = wayTo(next);
     state = next;
     used = performance.now();
     for (const [name, [id]] of Object.entries(screens)) $(id).hidden = state !== name;
@@ -149,7 +159,7 @@ async function boot() {
     if (state === 'start') fill($('stars'), pic('star', { color: '#ffd35a' }), rewards.stars);
     if (state === 'cars') drawPaints();
     if (state === 'finished') fill($('change'), pic(changeIcon()));
-    if ((state === 'maps' || state === 'cars') && !party.guest) drawSteps($(state).querySelector('.steps'), modes.item, Boolean(places[modes.item.id]), state);
+    if ((state === 'maps' || state === 'cars') && !party.guest) drawSteps($(state).querySelector('.steps'), modes.item, Boolean(places[modes.item.id]), state, places[modes.item.id]?.item.name);
     showPlace();
     tellPhone();
     finder?.want(state === 'start');
@@ -164,6 +174,7 @@ async function boot() {
   };
   const restart = () => {
     if (inMenu() || party.guest) return;
+    cut();
     if (party.size || sharing() || sim.players[1]) return start();
     startAgain();
     show('driving');
@@ -171,6 +182,7 @@ async function boot() {
   const leave = () => { party.leave(); location.href = location.href.split(/[?#]/)[0]; };
   const exit = () => {
     if (party.guest) return leave();
+    cut();
     goTo(where[modes.item.id]);
     show('start');
   };
@@ -201,7 +213,7 @@ async function boot() {
   const pickCar = () => {
     const { id } = modes.item, place = where[id];
     goTo(place);
-    fill($('going'), places[id]?.item.name, hud.best(place));
+    fill($('going'), !places[id] && hud.best(place)); // a map or an arena is named above, and its card showed the best
     show('cars');
   };
   const start = () => {
@@ -261,7 +273,7 @@ async function boot() {
 
   // The star on the map of the day. Not where a game brings no stars: in ghost mode, with friends or with a second player.
   const daily = ({ id }) => modes.item.id === 'race' && !party.size && !sharing() && rewards.goal()?.map === id && [pic('star'), `+${BONUS}`];
-  const best = (item) => hud.best(placeOf(item)), moving = { onMove: () => tellPhone(), onStop: showPlace };
+  const best = (item) => hud.best(placeOf(item)), moving = { onMove() { sound.tap('move'); tellPhone(); }, onStop: showPlace };
   const modes = createCarousel($('modes'), MODES, { ...moving, named: false, art: ({ art }) => art, note: ({ about }) => about, onPick: play });
   const roads = createCarousel($('tracks'), MAPS, { ...moving, art: drawRoad, note: best, badge: daily, onPick: choose });
   const places = {
@@ -270,7 +282,7 @@ async function boot() {
   };
   const garage = createCarousel($('garage'), CARS, {
     art: () => '<canvas></canvas>', onPick: start, onStop() {},
-    onMove() { mine = CARS.indexOf(garage.item); kept.set(CAR_KEY, garage.item.id); restyle(); tellPhone(); },
+    onMove() { sound.tap('move'); mine = CARS.indexOf(garage.item); kept.set(CAR_KEY, garage.item.id); restyle(); tellPhone(); },
   });
   const row = () => (state === 'cars' ? garage : state === 'maps' ? places[modes.item.id] : modes);
 
@@ -279,6 +291,7 @@ async function boot() {
   const drawCars = (time) => CARS.forEach(({ id }, i) => {
     const paint = COLORS[rewards.color(i)];
     if (i === mine || !papers[i].drawn) view.portrait(papers[i], id, 0.75 + (calm || i !== mine ? 0 : Math.sin(time / 1600) * 0.7), paint.rainbow ? rainbow(time / 5000) : paint.color);
+    papers[i].parentElement.style.setProperty('--tone', paint.rainbow && i === mine ? rainbow(time / 5000) : paint.color);
     papers[i].drawn = i !== mine && papers[i].width > 0 && state === 'cars';
   });
   const pause = () => { if (state === 'driving') show('paused'); };
@@ -313,10 +326,21 @@ async function boot() {
   $('restart').onclick = $('again').onclick = restart;
   const nameSound = () => { for (const id of ['sound', 'soundToo']) { fill($(id), pic(soundIcon())); $(id).setAttribute('aria-label', sound.on ? 'Sound on' : 'Sound off'); } };
   nameSound();
-  $('sound').onclick = $('soundToo').onclick = () => { sound.toggle(); nameSound(); tellPhone(); };
+  $('sound').onclick = $('soundToo').onclick = () => { sound.toggle(); sound.tap('tap'); nameSound(); tellPhone(); };
+  // Every button of the menu makes a sound, also when the phone presses it. The carousels do that by themselves when they move.
+  document.addEventListener('click', ({ target }) => {
+    const button = target.closest?.('.cover button');
+    if (!button || button.disabled || button.matches('.arrow, .cards button:not(.on), #sound, #soundToo')) return;
+    sound.tap(button.matches('.locked') ? 'no' : button.matches('.main, .cards button') ? 'pick' : button.matches('#toHome, #undo, #unpair, #exit, #leave, #disband, #quit') ? 'back' : 'tap');
+  }, true);
+  // The ring around the button that Enter presses is for whoever uses the keys.
+  const ring = (yes) => document.documentElement.classList.toggle('noring', !yes);
+  ring(false);
+  addEventListener('keydown', () => ring(true), true);
+  addEventListener('pointerdown', () => ring(false), true);
   $('exit').onclick = $('leave').onclick = exit;
   // Another map or car, without going all the way back
-  $('change').onclick = () => { goTo(where[modes.item.id]); play(); };
+  $('change').onclick = () => { cut(); goTo(where[modes.item.id]); play(); };
   $('how').onclick = () => show('help');
   $('gotIt').onclick = () => show('start');
   drawHelp($('howto'));
@@ -398,6 +422,7 @@ async function boot() {
         prev = now; // everyone jumped back
         view.restart();
       } else if (kind === 'use' && item === 'emp') view.wave(x, y, z);
+      else if (kind === 'drift') { if (you) { view.paid(x, y, z, event.size); hud.paid(n); } }
       else if (kind === 'jam' && you) hud.hurt(n);
     }
   };
@@ -448,6 +473,8 @@ async function boot() {
       });
       sound.stars(got);
       show('finished');
+      if (!calm) [...$('order').children].forEach((line, i) => line.animate([{ opacity: 0, translate: '0 14px' }, { opacity: 1, translate: '0 0' }], { duration: 260, delay: 220 + i * 80, easing: 'ease-out', fill: 'backwards' }));
+      if (hud.place === 1) cheer($('results'));
     }
     requestAnimationFrame(frame);
   };
@@ -470,6 +497,8 @@ async function boot() {
   go.disabled = false;
   go.classList.remove('busy');
   go.innerHTML = icon('play');
+  $('start').classList.remove('loading');
+  cut();
   if (!party.guest) show('start');
   // An app on the home screen of an iPhone doesn't know what Safari remembers, and a QR code opens Safari. So there a phone
   // gets the button too: it leads to where you type the code, and from then on the app knows the screen.
