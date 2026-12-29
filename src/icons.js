@@ -7,7 +7,7 @@ const CAR = 'M3 16.5v-3.2l2.2-1.2L7.4 8h7l3.4 4 3.2 1.1v3.4z';
 
 const ICONS = {
   // Buttons
-  play: solid('M7 4l13 8-13 8z'), next: line('M9 5l7 7-7 7'), back: line('M15 5l-7 7 7 7'), undo: line('M9 4L3.5 9.5 9 15M4 9.5h10a6 5.2 0 0 1 0 10.5h-4'), check: line('M4.5 12.5l5 5 10-11'), close: line('M6 6l12 12M18 6L6 18'),
+  play: solid('M7 4l13 8-13 8z'), skip: solid('M4 5l8 7-8 7zM12 5l8 7-8 7z'), next: line('M9 5l7 7-7 7'), back: line('M15 5l-7 7 7 7'), undo: line('M9 4L3.5 9.5 9 15M4 9.5h10a6 5.2 0 0 1 0 10.5h-4'), check: line('M4.5 12.5l5 5 10-11'), close: line('M6 6l12 12M18 6L6 18'),
   home: line('M3.5 11.5L12 4l8.5 7.5M6 10v10h12V10M10 20v-6h4v6'),
   again: line('M19.5 12a7.5 7.5 0 1 1-2.4-5.5M17.6 2.6v4.3h-4.3'),
   pause: solid('M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z'),

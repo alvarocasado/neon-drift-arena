@@ -71,11 +71,12 @@ export function buildFootball(stage, { arena, match }) {
   glow.scale.setScalar(9);
   const arrow = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape([[-0.75, 0], [0, 0.35], [0.75, 0], [0, 1.5]].map(([x, y]) => new THREE.Vector2(x, y)))).rotateX(Math.PI / 2), light(GOLD, 0.95, { side: THREE.DoubleSide }));
   stage.add(ball, glow, pool, ring, arrow);
-  return ({ x, y, z }, late, playing, camera) => {
-    const p = match.ball.translation(), v = match.ball.linvel(), there = match.cheer <= 0;
+  // from: the match to show, which is another one in a replay
+  return ({ x, y, z }, late, playing, camera, from = match) => {
+    const p = from.ball.translation(), v = from.ball.linvel(), there = from.cheer <= 0;
     for (const part of [ball, glow, pool, ring]) part.visible = there;
     ball.position.set(p.x - v.x * late, Math.max(BALL.r, p.y - v.y * late), p.z - v.z * late);
-    ball.quaternion.copy(match.ball.rotation());
+    ball.quaternion.copy(from.ball.rotation());
     // Right in front of the camera it would hide everything, so there you look through it.
     const near = camera.position.distanceTo(ball.position);
     ball.material.opacity = THREE.MathUtils.clamp((near - 3) / 5, 0.2, 1);

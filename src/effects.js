@@ -118,7 +118,8 @@ export function buildPowerups(stage, sim, smoke) {
       next.wave.position.set(x, y + 0.8, z);
     },
     clear() { for (const w of waves) w.age = 9; },
-    move(dt) {
+    // from: the game to show, which is another one in a replay
+    move(dt, from = sim) {
       time += dt;
       sim.pickups.forEach((p, i) => {
         const { icon, pool } = signs[i];
@@ -129,7 +130,7 @@ export function buildPowerups(stage, sim, smoke) {
         icon.position.y = p.y + 1.5 + (calm ? 0 : Math.sin(time * 3 + i) * 0.18);
       });
       rockets.forEach((rocket, i) => {
-        const m = sim.missiles[i];
+        const m = from.missiles[i];
         rocket.visible = Boolean(m);
         if (!m) return;
         const y = sim.height(m.at) + 0.8;
@@ -138,7 +139,7 @@ export function buildPowerups(stage, sim, smoke) {
         if (Math.random() < dt * 40) smoke.puff(m.x - Math.sin(m.heading), y, m.z - Math.cos(m.heading), 0.6);
       });
       slicks.forEach((slick, i) => {
-        const s = sim.slicks[i];
+        const s = from.slicks[i];
         slick.visible = Boolean(s);
         if (!s) return;
         slick.position.set(s.x, sim.height(s.at) + 0.03 + i * 0.001, s.z);

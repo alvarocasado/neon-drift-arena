@@ -7,6 +7,7 @@ import { createFinder } from './finder.js';
 import { createHud } from './hud.js';
 import { JOIN_KEY, testPort } from './link.js';
 import { createRemote } from './remote.js';
+import { REPLAY, createReplay } from './replay.js';
 import { ARENAS } from './arenas.js';
 import { TEAMS } from './football.js';
 import { MAPS } from './maps.js';
@@ -34,7 +35,7 @@ async function boot() {
   const hud = createHud(), sound = createSound();
   const portal = createPortal({ onMute: (yes) => sound.mute(yes) });
   const rewards = createRewards();
-  let sim, prev, now, left = 0, last = 0, quiet = 0, after = 0;
+  let sim, replay, prev, now, left = 0, last = 0, quiet = 0, after = 0;
   // start, then maps for a race or a fight, then cars, then driving. Also paused, finished and pairing.
   let state = 'start';
   let used = 0; // when the state last changed or the phone last pressed something
@@ -65,6 +66,8 @@ async function boot() {
     sim.reset();
     prev = now = poses();
     left = after = 0;
+    replay.clear();
+    hud.replay(null);
     view.restart();
   };
   // friends: who drives which seat, when friends play along. Such a game is made anew each time.
@@ -72,6 +75,7 @@ async function boot() {
     if (sim?.place !== place || sim.party || friends) {
       const old = sim;
       sim = friends ? createSim(RAPIER, place, Math.random, friends) : (sims[place] ??= createSim(RAPIER, place));
+      replay = createReplay(sim);
       if (sim.track) sim.setRaces(hud.races());
       if ((sim.fight || sim.match) && hud.skill(sim) !== undefined) sim.setSkill(hud.skill(sim));
       handOut();
@@ -342,6 +346,42 @@ async function boot() {
   // Awake while driving or pairing. With a phone connected, also through the menus, for ten minutes.
   keepAwake(() => state === 'driving' || state === 'pairing' || ((remote.count || party.guest || party.size) && performance.now() - used < 6e5));
 
+  // The replay of a goal or of the last knockout. A tap anywhere, a key or a button on a phone skips it.
+  let pressed = 0;
+  const onPhones = () => remote.players.reduce((sum, p) => sum + p.brake + p.boost + p.fire + p.use, 0);
+  const startReplay = () => {
+    replay.start();
+    view.restart();
+    hud.replay(replay.event, sim);
+    pressed = onPhones();
+  };
+  const endReplay = () => {
+    replay.stop();
+    view.restart();
+    hud.replay(null);
+    if (!party.guest && !party.size) sim.match?.goOn(); // with friends the kick-off waits, as they may still be watching
+  };
+  const skip = () => { if (state === 'driving' && replay.sure) endReplay(); };
+  addEventListener('pointerdown', (e) => { if (!e.target.closest?.('#tools')) skip(); }, true);
+  addEventListener('keydown', (e) => { if (!e.repeat && ['Space', 'Enter'].includes(e.code)) skip(); });
+  const showReplay = (dt) => {
+    const was = pressed;
+    pressed = onPhones();
+    if (pressed > was) skip();
+    const { on, fresh } = replay, shown = on && replay.move(dt);
+    if (!shown) { if (on) endReplay(); return false; }
+    for (const event of shown.events) {
+      const { kind, x, y, z, racer } = event;
+      sound.again(event);
+      if (kind === 'out') view.boom(x, y, z, racer.color);
+      else if (kind === 'goal') view.boom(x, y, z, TEAMS[event.team].color);
+      else if (kind === 'hit') view.burst(x, y, z);
+      else if (kind !== 'kick' || event.size > 12) view.spark(x, y, z);
+    }
+    view.film(shown, fresh);
+    return true;
+  };
+
   const idle = { steer: 0, throttle: 0, brake: 0 };
 
   // Run the game in small, equal steps, however fast the screen is.
@@ -354,8 +394,10 @@ async function boot() {
       sim.step(drive);
       party.stepped();
       now = poses();
+      replay.stepped(now);
       left -= STEP;
       sim.players.forEach(({ bump }, n) => {
+        if (replay.on) return;
         if (bump > 1.2) view.jolt(bump, n);
         if (bump > 3 && quiet <= 0) { sound.bump(bump); view.burst(now[n].x, now[n].y, now[n].z); quiet = 0.3; }
       });
@@ -366,8 +408,16 @@ async function boot() {
   const react = () => {
     for (const event of sim.news.splice(0)) {
       const { kind, x, y, z, racer, item } = event, n = sim.players.indexOf(racer), you = n >= 0; // n: which player on this screen
-      sound.hear(event, sim);
       party.tell(event);
+      replay.hear(event);
+      if (kind === 'kickoff' && replay.on) endReplay();
+      if (kind === 'back') {
+        const at = sim.racers.indexOf(racer);
+        prev[at] = now[at]; // it jumped, so there is nothing in between
+        if (!replay.on) view.moved(at);
+      }
+      if (replay.on) continue; // you see and hear something else
+      sound.hear(event, sim);
       if (kind === 'hit') {
         view.burst(x, y, z);
         if (you) { view.jolt(8, n); hud.hurt(n); }
@@ -378,10 +428,6 @@ async function boot() {
         const by = sim.players.indexOf(event.by);
         if (you) view.jolt(12, n);
         if (by >= 0) hud.knockedOut(racer, sim, by);
-      } else if (kind === 'back') {
-        const at = sim.racers.indexOf(racer);
-        prev[at] = now[at]; // it jumped, so there is nothing in between
-        view.moved(at);
       } else if (kind === 'lap') {
         if (event.saved) hud.keepLap(mapOf(sim.place), event.saved);
       } else if (kind === 'kick') {
@@ -412,15 +458,16 @@ async function boot() {
     // A friend's own pause menu doesn't stop the game of the others.
     const moving = state === 'driving' || state === 'finished' || Boolean(party.guest && state === 'paused');
     const dt = moving ? Math.min(real, 0.05) : 0;
-    const drive = state === 'driving' ? input.read(dt) : idle;
+    const drive = state === 'driving' && !replay.on ? input.read(dt) : idle;
 
     for (const n of moving ? party.follow() : []) prev[n] = now[n] = sim.pose(sim.racers[n]); // it jumped to its place
     advance(drive, dt);
     react();
     party.send(drive);
     if (state === 'cars') drawCars(time);
-    view.draw(between(left / STEP), [drive.brake > 0, remote.players[1].brake], dt, STEP - left);
-    sound.update(sim, moving, drive.throttle);
+    if (state === 'driving' && replay.ready && sim.match?.cheer > 0 && replay.waited > REPLAY.wait) startReplay();
+    if (!showReplay(dt)) view.draw(between(left / STEP), [drive.brake > 0, remote.players[1].brake], dt, STEP - left);
+    sound.update(sim, moving && !replay.on, drive.throttle);
     if (moving) view.pace(real);
 
     if (state === 'driving') {
@@ -430,7 +477,9 @@ async function boot() {
     }
     if (state === 'finished') hud.results(sim);
     // Let the finish sink in for a moment before the results cover it.
-    if (state === 'driving' && done() && (after += dt) > 1.2) {
+    // After a fight you first see the last knockout again.
+    if (state === 'driving' && !replay.on && done() && (after += dt) > 1.2 && sim.fight && replay.ready) startReplay();
+    else if (state === 'driving' && !replay.on && after > 1.2) {
       hud.save(sim);
       hud.results(sim);
       const got = hud.stars(sim, rewards, (prize) => {

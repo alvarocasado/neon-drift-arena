@@ -88,6 +88,27 @@ export function createView(canvas) {
     });
   }
 
+  // Everything that moves, where the game has it. from: the game, or a replay of it
+  function place(from, poses, braking, dt) {
+    models.forEach((model, n) => {
+      const { gear, out, car, rainbow: all } = from.racers[n], { flames, bubble, car: body } = model;
+      moveCar(model, car, poses[n], n, braking(n), dt);
+      if (all) model.paint(sim.racers[n].color = rainbow(performance.now() / 5000));
+      flames.visible = gear.boosting || gear.nitro > 0;
+      const size = gear.nitro ? 1.2 : 1;
+      if (flames.visible) flames.scale.set(size, size, size * (0.75 + Math.random() * 0.5));
+      bubble.visible = gear.shield;
+      if (gear.jam && Math.random() < dt * 30) smoke.puff(poses[n].x, poses[n].y + 1, poses[n].z, 2);
+      // Blink while nothing can hit this car
+      body.visible = !out && (!gear.safe || calm || Math.floor(gear.safe * 12) % 3 > 0);
+    });
+    moveShots(from);
+    powerups.move(dt, from);
+    trails.move(poses, from.racers, models, dt);
+    smoke.move(dt);
+    moveThings(from.things);
+  }
+
   // Your best lap, driving along in ghost mode. It gets thinner close to you, so it is never in the way.
   function moveGhost(pose, { x, z }, dt) {
     if (pose && ghostCar !== sim.record.car) {
@@ -163,6 +184,9 @@ export function createView(canvas) {
       camera.updateProjectionMatrix();
     }
   }
+
+  // The camera of a replay stands still and turns with what happens, closer when that is far away.
+  const cinema = new THREE.PerspectiveCamera(50, 1, 0.3, 320), watched = new THREE.Vector3();
 
   return {
     renderer,
@@ -243,24 +267,8 @@ export function createView(canvas) {
     // poses: where to draw each racer, the players on this screen first. braking: which of those brake. late: seconds that is behind the game.
     draw(poses, braking, dt, late) {
       fit();
-      models.forEach((model, n) => moveCar(model, sim.racers[n].car, poses[n], n, n >= sim.players.length ? sim.racers[n].car.pull < -3 : braking[n], dt));
-      models.forEach(({ flames, bubble, car: body }, n) => {
-        const { gear, out } = sim.racers[n];
-        if (sim.racers[n].rainbow) models[n].paint(sim.racers[n].color = rainbow(performance.now() / 5000));
-        flames.visible = gear.boosting || gear.nitro > 0;
-        const size = gear.nitro ? 1.2 : 1;
-        if (flames.visible) flames.scale.set(size, size, size * (0.75 + Math.random() * 0.5));
-        bubble.visible = gear.shield;
-        if (gear.jam && Math.random() < dt * 30) smoke.puff(poses[n].x, poses[n].y + 1, poses[n].z, 2);
-        // Blink while nothing can hit this car
-        body.visible = !out && (!gear.safe || calm || Math.floor(gear.safe * 12) % 3 > 0);
-      });
+      place(sim, poses, (n) => (n >= sim.players.length ? sim.racers[n].car.pull < -3 : braking[n]), dt);
       moveGhost(parade ? null : sim.ghostPose(late), poses[0], dt);
-      moveShots(sim);
-      powerups.move(dt);
-      trails.move(poses, sim.racers, models, dt);
-      smoke.move(dt);
-      moveThings();
       const split = !parade && views.length > 1;
       renderer.setScissorTest(split);
       eyes.slice(0, split ? views.length : 1).forEach((eye, n) => {
@@ -279,6 +287,27 @@ export function createView(canvas) {
         renderer.render(scene, camera);
       });
       renderer.setScissorTest(false);
+    },
+
+    // One picture of a replay, over the whole screen. See replay.js. cut: the first one
+    film({ film, poses, dt, from, at }, cut) {
+      fit();
+      place(film, poses, (n) => film.racers[n].car.pull < -3, dt);
+      if (ghost) ghost.car.visible = false;
+      cinema.aspect = across / down;
+      cinema.position.set(from.x, from.y, from.z);
+      const to = look.set(at.x, (at.y || 0) + 0.8, at.z);
+      if (cut) watched.copy(to); else watched.lerp(to, 1 - Math.exp(-dt * 22));
+      cinema.lookAt(watched);
+      const far = cinema.position.distanceTo(watched), tall = cinema.aspect < 1 ? 1.35 : 1;
+      cinema.fov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2 * Math.atan(6.5 / far)), 24, 56) * tall;
+      cinema.updateProjectionMatrix();
+      lid.constant = 1e4;
+      renderer.setViewport(0, 0, across, down);
+      surround(poses[0], dt);
+      moveBall?.(poses[0], 0, false, cinema, film.match);
+      moveHealth?.(poses, cinema, false, 0);
+      renderer.render(scene, cinema);
     },
 
     // Drop the resolution one notch when a device can't keep up.

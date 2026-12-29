@@ -10,6 +10,8 @@ In the arena everyone fights everyone for three minutes. Shots, missiles and ram
 
 Football is two against two in the stadium: you and a computer team mate against two computer drivers. Push the ball into the pink goal with your car, or fire at it. There are no power-ups. The most goals in three minutes wins, and after a draw the next goal does.
 
+A goal is shown again in slow motion from the side of the pitch, and so is the last knockout when a fight is over. A tap, Space or a button on the phone joystick skips it. With friends everyone can skip their own, and the kick-off comes at the same time for all.
+
 The game speaks in pictures, so it needs no translation: only the names of places, cars and drivers are words. The question mark on the start screen shows how to play. The start screen has Race, Ghost, Arena, Football and Free drive. A race and Ghost then ask for a map, a fight for an arena, and all five ask for a car. The maps are City Loop, three along Miami Beach at night, and a glowing swamp. Ocean Sprint is fast, Palm Twist is full of bends, Sunset Bridge crosses over itself, and Glow Glades has long bends to slide through. The game keeps your best times for each.
 
 ## Ghost
@@ -91,6 +93,7 @@ The game was called Neon Drift Arena until December 2026. Its address, the saved
 - `src/sound.js`: all the sound, made from waves and noise
 - `src/awake.js`: keeps the screen on while playing
 - `src/sim.js`: the game and race rules without any drawing
+- `src/replay.js`: the slow-motion replays: what is kept of the last seconds, where the camera stands and how slow it goes. The game goes on underneath, so `cheer` in `src/football.js` has to be long enough for one.
 - `src/party.js`: friends who join from their own devices: the invitation, who sits where, and what is sent when. Raise `VERSION` there when the messages change.
 - `src/net.js`: packs the game for the friends' devices, and keeps their copies in line with it. A friend's own car answers at once and is nudged to where the game has it.
 - Anyone can send a link with a code in it, so nothing that arrives from another device is trusted: `readRound` and `readGame` in `src/net.js` check what a friend's device is told, `readInput` what it sends. A new field in a message needs a check there too.
