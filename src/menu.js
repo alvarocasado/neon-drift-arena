@@ -35,6 +35,8 @@ export const MODES = [
   { id: 'football', name: 'Football', icon: 'football', about: [pic('clock'), '3:00', '2 : 2'], color: '#3dffa2', art: drawing('#3dffa2', '<circle cx="50" cy="30" r="24"/><path d="M50 20l10 7-4 11H44l-4-11zM50 20V6M60 27l13-5M56 38l8 11M44 38l-8 11M40 27l-13-5"/>') },
   { id: 'arena', name: 'Free drive', icon: 'free', about: [pic('you'), '∞'], color: '#ffb43d', art: drawing('#ffb43d', '<path d="M14 54C22 22 44 48 54 28S74 12 88 6M26 56C34 34 50 56 64 36S80 22 92 17"/>') },
 ];
+// What stands on a card as its name. The road of the day has a calendar with the date.
+export const nameOf = ({ name, date }) => (date ? [pic('day'), date] : name);
 export const drawRoad = ({ id, color }) => road(trackOf(id), color);
 export const drawArena = ({ id }) => field(arenaOf(id));
 
@@ -50,16 +52,21 @@ export function createCarousel(box, items, { art, named = true, note = () => '',
     button.setAttribute('aria-label', label);
     return button;
   };
+  const dressCard = (button, label, item) => {
+    button.setAttribute('aria-label', item.name);
+    fill(label, nameOf(item));
+    if (item.color) button.style.setProperty('--tone', item.color);
+  };
   let at = 0, goal = -1; // the card in the middle, and the one it is on its way to
   const cards = items.map((item, i) => {
     const button = make('button', { type: 'button', tabIndex: -1, innerHTML: art(item) }), line = make('span'), corner = make('span', { className: 'badge' });
-    button.setAttribute('aria-label', item.name);
-    if (named) button.append(make('b', { textContent: item.name }));
-    if (item.color) button.style.setProperty('--tone', item.color);
+    const label = make('b');
+    if (named) button.append(label);
+    dressCard(button, label, item);
     button.append(line, corner);
     button.onclick = () => (i === at ? onPick() : slide(i));
     dots.append(make('i'));
-    return { button, line, corner };
+    return { button, label, line, corner };
   });
   row.append(...cards.map(({ button }) => button));
   const below = make('div', { className: 'below' });
@@ -101,6 +108,13 @@ export function createCarousel(box, items, { art, named = true, note = () => '',
     get item() { return items[at]; },
     // Writes the notes and badges again
     write() { items.forEach((item, i) => { fill(cards[i].line, note(item)); fill(cards[i].corner, badge(item)); }); },
+    // An item has changed: draws its card again
+    redraw(item) {
+      const { button, label } = cards[items.indexOf(item)];
+      button.querySelector('svg').outerHTML = art(item);
+      dressCard(button, label, item);
+      this.write();
+    },
     // Puts this item in the middle, and writes the notes again.
     set(id) { this.write(); items.forEach((item, i) => { if (item.id === id) mark(i); }); },
   };

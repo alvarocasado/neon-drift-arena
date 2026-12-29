@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import RAPIER from '../vendor/rapier.mjs';
 import { bends } from '../src/curve.js';
-import { LIMITS, dailyMap, dayIn, dayOf, idOf } from '../src/daily.js';
+import { LIMITS, dailyMap, dayIn, dayOf, idOf, isNear, ofDay, slotOf, stamp } from '../src/daily.js';
 import { createDriver, lapsOf } from '../src/driver.js';
 import { MAPS } from '../src/maps.js';
 import { createSim, STEP } from '../src/sim.js';
@@ -49,6 +49,22 @@ test('a day changes at midnight where you are, and only a proper id holds one', 
   assert.equal(dayIn(idOf(TODAY)), TODAY);
   assert.equal(dayIn('day-0'), 0);
   for (const odd of ['city', 'day-', 'day--1', 'day-1.5', 'day-1e9', 'day-007', 'day-20816x', 'day-9999999', '', null, undefined, 5, {}, ['day-5', 1]]) assert.equal(dayIn(odd), null, String(odd));
+});
+
+test('best times and ghosts only count on their own day', () => {
+  const lap = { time: 40, car: 'speedster' }, today = idOf(TODAY), kept = JSON.parse(JSON.stringify(stamp(today, lap)));
+  assert.deepEqual([slotOf(today), slotOf(idOf(TODAY + 1)), slotOf('city')], ['daily', 'daily', 'city']);
+  assert.equal(ofDay(today, kept).time, 40);
+  assert.equal(ofDay(idOf(TODAY + 1), kept), null);
+  for (const odd of [null, undefined, lap, 5, 'x']) assert.equal(ofDay(today, odd), null);
+  assert.equal(stamp('city', lap), lap);
+  assert.equal(ofDay('city', lap), lap);
+});
+
+test('a friend can only send a road of about today', () => {
+  const now = new Date(2026, 11, 29, 12);
+  for (const by of [-2, -1, 0, 1, 2]) assert.ok(isNear(idOf(TODAY + by), now), by);
+  for (const odd of [idOf(TODAY + 3), idOf(TODAY - 3), 'day-1e9', 'day--1', `day-${TODAY}x`, `trial-day-${TODAY}`, 'city', TODAY, null, [idOf(TODAY)]]) assert.equal(isNear(odd, now), false, String(odd));
 });
 
 // Measured with tools/measure-laps.mjs

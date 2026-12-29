@@ -2,6 +2,7 @@
 // Everything is sent as it is now, many times a second, so a message that gets lost doesn't matter.
 import { ARENAS } from './arenas.js';
 import { LONG, PARTY, cleanCode, drawQr, loadScript, newCode, peerOptions, testPort } from './link.js';
+import { isNear } from './daily.js';
 import { MAPS } from './maps.js';
 import { createGuest, createHost, packInput, readRound } from './net.js';
 import { $, tab } from './page.js';
@@ -9,7 +10,7 @@ import { isLook } from './rewards.js';
 import { CARS } from './vehicles.js';
 import { BUSY, fill, pic, slots } from './icons.js';
 
-const VERSION = 2;       // raise it when the messages change, so devices with different copies of the game don't play together
+const VERSION = 3;       // raise it when the messages change, so devices with different copies of the game don't play together
 const CODE_KEY = 'neon-drift-party', ME_KEY = 'neon-drift-me';
 const MOST = 3;          // friends
 const EACH = 1000 / 31;  // ms between two pictures of the game
@@ -181,7 +182,7 @@ export function createParty({ onFriends, onStatus, onRound, onMode }) {
       return onMode('menu');
     }
     if (m.round !== current) {
-      const next = PLACES.includes(m.place) && readRound(m, isLook);
+      const next = (PLACES.includes(m.place) || isNear(m.place)) && readRound(m, isLook);
       if (!next || heard - began < 1000) return; // building a place takes a while, so not many times a second
       began = heard;
       current = m.round;

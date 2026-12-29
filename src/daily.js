@@ -14,9 +14,18 @@ const STRAIGHT = 1 / 90;
 export const dayOf = (now = new Date()) => Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 864e5;
 export const idOf = (day) => `day-${day}`;
 export function dayIn(id) {
-  const day = /^day-(\d{1,6})$/.exec(id)?.[1];
+  const day = typeof id === 'string' && /^day-(\d{1,6})$/.exec(id)?.[1];
   return day && String(Number(day)) === day ? Number(day) : null;
 }
+
+// A friend may be a day ahead or behind, so a road from their device can be of a day close to ours, and of no other.
+export const isNear = (id, now = new Date()) => { const day = dayIn(id); return day !== null && Math.abs(day - dayOf(now)) <= 2; };
+
+// All days share one place on this device for your best times and your ghost, so a new day takes over from the one before.
+// stamp writes down which day something is from, and ofDay gives nothing when it is from another one.
+export const slotOf = (map) => (dayIn(map) === null ? map : 'daily');
+export const stamp = (map, what) => (dayIn(map) === null ? what : { ...what, day: dayIn(map) });
+export const ofDay = (map, what) => (dayIn(map) === null || what?.day === dayIn(map) ? what : null);
 
 function dice(day, turn) {
   let seed = 1 + (day * 48611 + turn * 7919) % 2147483646;
@@ -124,7 +133,7 @@ export function dailyMap(day) {
   };
   const look = LOOKS[day % LOOKS.length], rows = [0.08, 0.26, 0.44, 0.62, 0.83];
   return {
-    id: idOf(day), day, name: 'Daily track', ...look, points, rows,
+    id: idOf(day), day, date: new Date(day * 864e5).getUTCDate(), name: 'Daily track', ...look, points, rows,
     ...(look.look === 'beach' && { shore: Math.ceil(Math.max(...list.map(({ x }) => x))) + 23 }),
     loose: rows.slice(1).map((row, i) => [(day + i) % 2 ? 'crate' : 'barrel', sharpest(rows[i] + 0.04, row - 0.04)]),
   };
