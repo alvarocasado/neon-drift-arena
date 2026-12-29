@@ -1,9 +1,10 @@
 // The places to drive: the floor, the arena, the roads, the loose things and the city around them.
-// The beach has its own file, beach.js, and so do the Miami arenas, stages.js.
+// The beach has its own file, beach.js, the swamp has glades.js, and so do the Miami arenas, stages.js.
 import * as THREE from '../vendor/three.module.js';
 import { KINDS } from './arena.js';
 import { HOT, picture, flat } from './paint.js';
 import { buildBeach, placer } from './beach.js';
+import { buildGlades } from './glades.js';
 import { STAGES } from './stages.js';
 import { ROAD, WALL_HEIGHT } from './track.js';
 
@@ -259,6 +260,7 @@ function buildCity(scene) {
 export function buildPlace(stage, sim) {
   if (sim.track) buildRoad(stage, sim.track);
   if (sim.track?.look === 'beach') return buildBeach(stage, sim.track);
+  if (sim.track?.look === 'glades') return buildGlades(stage, sim.track);
   if (STAGES[sim.arena?.look]) return STAGES[sim.arena.look](stage, sim.arena);
   if (sim.arena) buildWalls(stage, sim.arena);
   buildFloor(stage);

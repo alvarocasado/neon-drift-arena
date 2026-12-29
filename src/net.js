@@ -33,9 +33,9 @@ function upright(list) { // a rotation has length 1
 }
 
 // How a game starts: who drives which seat, which of them is this device, and in what cars.
-export function readRound({ round, seat, humans, cars }, isCar) {
+export function readRound({ round, seat, humans, cars }, isLook) {
   if (!Number.isInteger(round) || !Array.isArray(humans) || humans.length > 4 || !Number.isInteger(seat) || seat < 1 || seat >= humans.length) return null;
-  if (!Array.isArray(cars) || cars.length !== 4 || !cars.every((pair) => Array.isArray(pair) && pair.length === 2 && pair.every(isCar))) return null;
+  if (!Array.isArray(cars) || cars.length !== 4 || !cars.every(isLook)) return null;
   return { seat, humans: humans.map(Boolean), cars };
 }
 

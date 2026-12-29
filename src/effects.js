@@ -1,6 +1,7 @@
 // Everything that comes and goes while you drive: shots, power-ups, light trails, tyre marks and smoke.
 import * as THREE from '../vendor/three.module.js';
-import { HOT, AMBER, RED, calm, dot, flat, halo, light, picture } from './paint.js';
+import { HOT, AMBER, RED, calm, dot, flat, halo, light, picture, rainbow } from './paint.js';
+import { TRAILS } from './rewards.js';
 import { FIGHT } from './fight.js';
 import { ITEMS, POWER } from './powerups.js';
 
@@ -183,9 +184,19 @@ export function buildHealth(stage, racers) {
   });
 }
 
+// The colour of a trail that a player unlocked. t: how far along it, side: 0 or 1, for its two lines.
+const tints = {}, ends = new THREE.Color();
+function tint(c, { id, colors, sides, dashes, rainbow: all }, t, side, time) {
+  if (all) return c.set(rainbow(t * 0.8 - time * 0.4));
+  if (sides) return c.set(sides[side]);
+  const [from, to] = (tints[id] ??= colors.map((color) => new THREE.Color(color)));
+  c.copy(from).lerp(ends.copy(to), Math.min(1, t * 1.6));
+  return dashes && (t * 9 + time * 5) % 1 > 0.55 ? c.multiplyScalar(0.12) : c;
+}
+
 // Two lines of light behind every car, longer and brighter while it boosts.
 export function buildTrails(scene) {
-  const CARS = 4, LONG = 34, WIDE = 0.07;
+  const CARS = 4, LONG = 60, WIDE = 0.07;
   const points = CARS * 2 * LONG, pos = new Float32Array(points * 6), color = new Float32Array(points * 6), idx = [];
   for (let line = 0; line < CARS * 2; line++) for (let i = 0; i < LONG - 1; i++) {
     const a = (line * LONG + i) * 2;
@@ -199,24 +210,28 @@ export function buildTrails(scene) {
   mesh.frustumCulled = false;
   scene.add(mesh);
   const past = Array.from({ length: CARS }, () => []), c = new THREE.Color();
+  let time = 0;
   return {
     forget(n) { past[n].length = 0; },
     clear() { for (const p of past) p.length = 0; color.fill(0); g.attributes.color.needsUpdate = true; },
     move(poses, racers, models, dt) {
       if (!dt) return;
+      if (!calm) time += dt;
       poses.forEach(({ x, y, z, heading }, n) => {
-        const { gear, car } = racers[n], { lamps, tail } = models[n], list = past[n];
+        const { gear, car } = racers[n], { lamps, tail } = models[n], list = past[n], own = TRAILS[racers[n].trail || 0];
+        const special = own.stars > 0, wide = special ? WIDE * 1.7 : WIDE;
         const hot = gear.boosting || gear.nitro > 0, fast = Math.min(1, Math.hypot(car.vx, car.vz) / 25);
         const fx = Math.sin(heading), fz = Math.cos(heading);
-        for (const p of list) p.life -= dt / (hot ? 0.55 : 0.32);
+        for (const p of list) p.life -= dt / (special ? (hot ? 0.95 : 0.65) : hot ? 0.55 : 0.32);
         list.unshift({ y: y + tail.y, x: x + fx * lamps.back, z: z + fz * lamps.back, rx: -fz, rz: fx, life: 1 });
         while (list.length > LONG || list.at(-1).life <= 0) list.pop();
         c.set(hot ? AMBER : RED);
         for (let side = 0; side < 2; side++) for (let i = 0; i < LONG; i++) {
           const p = list[Math.min(i, list.length - 1)], at = ((n * 2 + side) * LONG + i) * 6, off = side ? 0.62 : -0.62;
-          const glow = i < list.length ? p.life ** 1.5 * fast * (hot ? 0.9 : 0.45) : 0;
+          const glow = i < list.length ? p.life ** 1.5 * fast * (hot ? 0.9 : special ? 0.7 : 0.45) : 0;
+          if (special) tint(c, own, 1 - p.life, side, time);
           for (let k = 0; k < 2; k++) {
-            const w = off + (k ? WIDE : -WIDE);
+            const w = off + (k ? wide : -wide);
             pos.set([p.x + p.rx * w, p.y, p.z + p.rz * w], at + k * 3);
             color.set([c.r * glow, c.g * glow, c.b * glow], at + k * 3);
           }

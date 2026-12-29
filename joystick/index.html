@@ -18,27 +18,30 @@
 #panel { align-items: center; justify-items: center; }
 #panel > div { display: grid; gap: 12px; width: min(320px, 100%); text-align: center; }
 #panel p { margin: 0; }
-#buttons { display: grid; gap: 12px; }
+#buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+#buttons button { min-height: 64px; }
+#buttons .main, #buttons .main ~ :last-child:nth-child(even) { grid-column: span 2; }
+#buttons span { margin-left: 8px; }
 input { font: inherit; font-size: 28px; font-weight: 700; letter-spacing: .2em; text-align: center; text-transform: uppercase; width: 100%; min-height: 56px; border-radius: 12px; border: 1.5px solid #28f0e080; background: #05080f; color: var(--ink); -webkit-user-select: text; user-select: text; touch-action: auto; }
 </style>
 </head>
 <body>
 <div id="touch" hidden>
   <div id="stick"><i></i><b></b></div>
-  <button id="boost" class="pad" type="button">Boost</button>
-  <button id="use" class="pad empty" type="button">Item</button>
-  <button id="fire" class="pad" type="button">Fire</button>
-  <button id="brake" class="pad" type="button">Brake</button>
+  <button id="boost" class="pad" type="button" aria-label="Boost" data-icon="boost"></button>
+  <button id="use" class="pad empty" type="button" aria-label="Use power-up"></button>
+  <button id="fire" class="pad" type="button" aria-label="Fire" data-icon="fire"></button>
+  <button id="brake" class="pad" type="button" aria-label="Brake" data-icon="brake"></button>
 </div>
 <div id="tools"></div>
 <b id="who"></b>
 <div id="panel" class="cover">
   <div>
-    <h2 id="title">Glowdrift</h2>
-    <p id="note" role="status">Connecting</p>
+    <h2 id="title"></h2>
+    <p id="note" role="status"></p>
     <form id="join" hidden>
-      <input id="code" aria-label="Code on the big screen" placeholder="CODE" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false">
-      <button class="main" type="submit" style="width: 100%; margin-top: 12px">Connect</button>
+      <input id="code" aria-label="Code on the big screen" placeholder="ABCDE" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <button class="main" type="submit" style="width: 100%; margin-top: 12px" aria-label="Connect" data-icon="check"></button>
     </form>
     <div id="buttons"></div>
   </div>

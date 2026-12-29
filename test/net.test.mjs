@@ -6,6 +6,7 @@ import { createDriver } from '../src/driver.js';
 import { createHunter } from '../src/hunter.js';
 import { createKicker } from '../src/kicker.js';
 import { createGuest, createHost, packInput, readGame, readInput, readRound } from '../src/net.js';
+import { isLook } from '../src/rewards.js';
 import { readScreen } from '../src/screen.js';
 import { MAPS } from '../src/maps.js';
 import { ARENAS } from '../src/arenas.js';
@@ -132,18 +133,18 @@ test('a friend survives whatever the other device says', () => {
 });
 
 test('a game only starts with seats and cars that exist', () => {
-  const isCar = (n) => Number.isInteger(n) && n >= 0 && n < 4, cars = [[0, 0], [1, 1], [2, 2], [3, 3]], good = { round: 5, seat: 1, humans: [true, true, false, false], cars };
-  assert.deepEqual(readRound(good, isCar), { seat: 1, humans: good.humans, cars });
-  for (const bad of [{ round: {} }, { round: null }, { seat: 4 }, { seat: 0 }, { seat: 1.5 }, { seat: '1' }, { humans: 'xx' }, { humans: Array(9).fill(true) }, { cars: [] }, { cars: [[], [], [], []] }, { cars: [...cars.slice(1), [0, 9]] }, { cars: null }]) {
-    assert.equal(readRound({ ...good, ...bad }, isCar), null, JSON.stringify(bad));
+  const cars = [[0, 0, 0], [1, 8, 5], [2, 2, 0], [3, 3, 0]], good = { round: 5, seat: 1, humans: [true, true, false, false], cars };
+  assert.deepEqual(readRound(good, isLook), { seat: 1, humans: good.humans, cars });
+  for (const bad of [{ round: {} }, { round: null }, { seat: 4 }, { seat: 0 }, { seat: 1.5 }, { seat: '1' }, { humans: 'xx' }, { humans: Array(9).fill(true) }, { cars: [] }, { cars: [[], [], [], []] }, { cars: [...cars.slice(1), [4, 0, 0]] }, { cars: [...cars.slice(1), [0, 9, 0]] }, { cars: [...cars.slice(1), [0, 0, 6]] }, { cars: [...cars.slice(1), [0, 0]] }, { cars: null }]) {
+    assert.equal(readRound({ ...good, ...bad }, isLook), null, JSON.stringify(bad));
   }
 });
 
 test('a phone only shows what a game would ask it to', () => {
-  const real = { driving: false, title: 'Paused', note: '', who: 'Player 1', color: '#28f0e0', buttons: [['resume', 'Resume'], ['exit', 'Exit']] };
+  const real = { driving: false, icon: 'pause', title: '', who: 'P1', color: '#28f0e0', buttons: [['resume', '', 'play'], ['choose', 'City Loop', 'check']] };
   assert.deepEqual(readScreen(real), real);
   for (const bad of [null, 5, 'x']) assert.equal(readScreen(bad), null);
   for (const bad of [{}, [], { buttons: 'x' }, { buttons: [null, 5, [], [{}]] }]) assert.deepEqual(readScreen(bad).buttons, []);
-  const flood = readScreen({ title: 'x'.repeat(9999), note: {}, color: 'url(x)', buttons: Array(500).fill(['a', 'b'.repeat(999)]) });
-  assert.ok(flood.title.length <= 60 && flood.note === '' && flood.color === '' && flood.buttons.length <= 8 && flood.buttons[0][1].length <= 40);
+  const flood = readScreen({ title: 'x'.repeat(9999), icon: 'constructor', color: 'url(x)', buttons: Array(500).fill(['a', 'b'.repeat(999), '<img>']) });
+  assert.ok(flood.title.length <= 40 && flood.icon === '' && flood.color === '' && flood.buttons.length <= 8 && flood.buttons[0][1].length <= 40 && flood.buttons[0][2] === '');
 });

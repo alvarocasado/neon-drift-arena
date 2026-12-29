@@ -15,7 +15,8 @@ test('the CrazyGames copy is complete, small, and leads nowhere else', () => {
     for (const name of ['sw.js', 'manifest.webmanifest', 'joystick', 'vendor/peerjs.min.js', 'vendor/qrcode.js']) assert.ok(!existsSync(join(to, name)), name);
     const page = readFileSync(join(to, 'index.html'), 'utf8');
     for (const [, path] of page.matchAll(/(?:src|href)="(?!https:|data:)([^"]+)"/g)) assert.ok(existsSync(join(to, path)), path);
-    assert.doesNotMatch(page, /manifest|github\.io|apple-mobile|Play with friends to/);
+    assert.doesNotMatch(page, /manifest|github\.io|apple-mobile/);
+    assert.match(page, /id="friends" hidden/);
     for (const name of files.filter((file) => file.startsWith('src'))) assert.doesNotMatch(readFileSync(join(to, name), 'utf8'), /github\.io/, name);
   } finally { rmSync(to, { recursive: true }); }
 });

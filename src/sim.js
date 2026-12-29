@@ -34,7 +34,7 @@ export function createSim(RAPIER, place = 'arena', random = Math.random, party =
   // Your own driver only takes over after the finish, to roll the car to a stop.
   const { humans = [true], seat: mine = 0, ghost = false, locals = 1 } = party ?? {}, alone = !racing && !fighting && !football;
   const seats = [{ share: 1, lane: 0, corner: 0.8 }, ...DRIVERS].slice(0, alone ? humans.length : 4)
-    .map((s, seat) => ({ ...s, seat, human: Boolean(humans[seat]), name: seat === mine && locals < 2 ? 'You' : humans[seat] ? `Player ${seat + 1}` : s.name }));
+    .map((s, seat) => ({ ...s, seat, human: Boolean(humans[seat]), name: seat === mine && locals < 2 ? 'You' : humans[seat] ? `P${seat + 1}` : s.name }));
   // You start at the back, so there is always someone to catch.
   const starts = racing ? seats.map((_, i) => grid(track, party ? DRIVERS.length - i : i ? i - 1 : DRIVERS.length))
     : alone ? seats.map((_, i) => ({ ...START, z: START.z + (i % 2 ? 4 : -4) * Math.ceil(i / 2) })) : arena.spawns;

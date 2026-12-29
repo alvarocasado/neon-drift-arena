@@ -6,6 +6,10 @@ export const NIGHT = '#05080f', CYAN = '#28f0e0', HOT = '#ff3d7f', AMBER = '#ffb
 // Some people ask their device for less movement, so there the camera and the signs stay calm.
 export const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+// Goes through all colours as t goes from 0 to 1, and round again.
+const shade = new THREE.Color();
+export const rainbow = (t) => `#${shade.setHSL(((t % 1) + 1) % 1, 1, 0.64).getHexString()}`;
+
 export function picture(w, h, draw) {
   const c = document.createElement('canvas');
   c.width = w;

@@ -138,6 +138,9 @@ export function createSound() {
     },
     bump(size) { if (on && ctx?.state === 'running') crash(0.2, Math.min(0.7, size * 0.07), 900); },
 
+    // The stars after a game, one note each
+    stars(count) { if (on && ctx?.state === 'running') for (let i = 0; i < count; i++) tone(660 * 1.26 ** i, 662 * 1.26 ** i, 0.4, 0.28, 'triangle', 0.25 + i * 0.22); },
+
     // Every frame: engines, tyres and the countdown. driving is false in the menus.
     update(sim, driving, throttle) {
       if (ctx?.state !== 'running') return;

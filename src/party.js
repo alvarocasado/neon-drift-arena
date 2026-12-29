@@ -5,9 +5,11 @@ import { LONG, PARTY, cleanCode, drawQr, loadScript, newCode, peerOptions, testP
 import { MAPS } from './maps.js';
 import { createGuest, createHost, packInput, readRound } from './net.js';
 import { $, tab } from './page.js';
+import { isLook } from './rewards.js';
 import { CARS } from './vehicles.js';
+import { BUSY, fill, pic, slots } from './icons.js';
 
-const VERSION = 1;       // raise it when the messages change, so devices with different copies of the game don't play together
+const VERSION = 2;       // raise it when the messages change, so devices with different copies of the game don't play together
 const CODE_KEY = 'neon-drift-party', ME_KEY = 'neon-drift-me';
 const MOST = 3;          // friends
 const EACH = 1000 / 31;  // ms between two pictures of the game
@@ -15,13 +17,12 @@ const CALM = 250;        // and between two signs of life when nobody drives
 const SILENCE = 4000;    // ms without a word before someone counts as gone
 const BEHIND = 60;       // pictures of the game a friend's device keeps while it can't show them
 const PLACES = ['arena', 'pitch', ...MAPS.map(({ id }) => id), ...ARENAS.map(({ id }) => id)];
-const isCar = (n) => Number.isInteger(n) && n >= 0 && n < CARS.length;
 
 // onFriends: someone came or went. The others are for a friend's device: onStatus says how it stands before a game,
 // onRound starts one, and onMode follows the other device to the menu, into a pause and back.
 export function createParty({ onFriends, onStatus, onRound, onMode }) {
   const joining = document.documentElement.dataset.portal ? '' : cleanCode(new URLSearchParams(location.search).get('join'), LONG);
-  const party = { guest: joining.length === LONG, size: 0, car: 0, cars: [], invite, join, leave, gather, begin, now, stepped, tell, follow, send };
+  const party = { guest: joining.length === LONG, size: 0, look: [0, 0, 0], cars: [], invite, join, leave, gather, begin, now, stepped, tell, follow, send };
   let peer = null, code = '', mode = 'menu', net = null, sent = 0;
 
   // The device that invites
@@ -34,17 +35,17 @@ export function createParty({ onFriends, onStatus, onRound, onMode }) {
   };
   const count = () => {
     party.size = friends.length;
-    $('joined').textContent = friends.length ? `${friends.length} of ${MOST} friends joined` : 'Nobody has joined yet';
+    fill($('joined'), slots('you', friends.length, MOST));
     onFriends();
   };
 
   async function invite() {
     if (peer && !peer.destroyed) { if (peer.disconnected) peer.reconnect(); return; }
-    $('joined').textContent = 'Getting a link';
+    fill($('joined'), BUSY);
     try {
       await Promise.all([loadScript('vendor/peerjs.min.js'), loadScript('vendor/qrcode.js')]);
       meet();
-    } catch { $('joined').textContent = 'Connect to the internet to play with friends, then try again.'; }
+    } catch { fill($('joined'), pic('lost')); }
   }
 
   function meet() {
@@ -69,14 +70,14 @@ export function createParty({ onFriends, onStatus, onRound, onMode }) {
         code = '';
         tab.remove(CODE_KEY);
         meet();
-      } else if (!friends.length) $('joined').textContent = 'No connection yet. Check the internet. Still trying.';
+      } else if (!friends.length) fill($('joined'), BUSY, pic('lost'));
     });
   }
 
   $('share').onclick = async () => {
     try {
       if (navigator.share) await navigator.share({ title: 'Glowdrift Arena', text: 'Join my game', url: link() });
-      else { await navigator.clipboard.writeText(link()); $('share').textContent = 'Link copied'; }
+      else { await navigator.clipboard.writeText(link()); fill($('share'), pic('check')); setTimeout(() => fill($('share'), pic('share')), 1500); }
     } catch { /* closed without sending */ }
   };
 
@@ -88,13 +89,13 @@ export function createParty({ onFriends, onStatus, onRound, onMode }) {
     if (!f) {
       if (friends.some((o) => o.c === c)) return; // one connection is one friend
       if (friends.length >= MOST) return c.send({ v: VERSION, full: true });
-      f = { id: m.id, c, car: 0 };
+      f = { id: m.id, c, look: [0, 0, 0] };
       friends.push(f);
       count();
     }
     f.c = c;
     f.heard = performance.now();
-    if (isCar(m.car)) f.car = m.car;
+    if (isLook(m.look)) f.look = m.look;
     const seat = seats?.indexOf(f.id) ?? -1;
     if (seat < 0 || !playing || m.round !== round) return;
     playing.bySeat[seat].human = true; // also when it was away for a while
@@ -108,18 +109,21 @@ export function createParty({ onFriends, onStatus, onRound, onMode }) {
     count();
   }
 
-  // Before a game: who sits where, and in what. mine: the cars of those who play on this device, one or more. Two in the same car get different colours, and the computer drivers take what is left.
+  // Before a game: who sits where, and in what. mine: the looks of those who play on this device, one or more. Two in the same colour get different ones, and the computer drivers take what is left.
   function gather(mine) {
     const others = friends.slice(0, 4 - mine.length);
     seats = [...mine.map(() => null), ...others.map((f) => f.id)];
-    const picked = [...mine, ...others.map((f) => f.car)], colors = [];
+    const looks = [...mine, ...others.map((f) => f.look)], picked = looks.map(([car]) => car), colors = [];
     for (let i = 0; i < 4; i++) {
       picked[i] ??= CARS.findIndex((_, n) => !picked.includes(n));
       if (picked[i] < 0) picked[i] = i;
     }
-    for (const car of picked) colors.push(colors.includes(car) ? CARS.findIndex((_, n) => !colors.includes(n) && !picked.includes(n)) : car);
+    for (const [i, car] of picked.entries()) {
+      const color = looks[i]?.[1] ?? car;
+      colors.push(!colors.includes(color) ? color : !colors.includes(car) ? car : CARS.findIndex((_, n) => !colors.includes(n) && !picked.includes(n)));
+    }
     colors.forEach((c, i) => { if (c < 0) colors[i] = CARS.findIndex((_, n) => !colors.includes(n)); });
-    party.cars = picked.map((car, i) => [car, colors[i]]);
+    party.cars = picked.map((car, i) => [car, colors[i], looks[i]?.[2] ?? 0]);
     round = Math.floor(Math.random() * 1e9);
     return { humans: seats.map(() => true), seat: 0, ghost: false, locals: mine.length };
   }
@@ -129,7 +133,7 @@ export function createParty({ onFriends, onStatus, onRound, onMode }) {
   async function join() {
     me = tab.get(ME_KEY) ?? newCode() + newCode();
     tab.set(ME_KEY, me);
-    onStatus('Connecting');
+    onStatus('connecting');
     connect();
     setInterval(() => {
       const quiet = performance.now() - heard;
@@ -141,14 +145,14 @@ export function createParty({ onFriends, onStatus, onRound, onMode }) {
   }
 
   const say = (next) => {
-    if (next === 'lost') onStatus('Looking for the game');
+    if (next === 'lost') onStatus('looking');
     if (next === 'lost' && !current) return;
-    onMode(next, next === 'lost' ? 'Trying to get back to the game.' : 'Your friend paused the game.');
+    onMode(next);
   };
 
   async function connect() {
     heard = performance.now();
-    try { await loadScript('vendor/peerjs.min.js'); } catch { return onStatus('No internet yet'); }
+    try { await loadScript('vendor/peerjs.min.js'); } catch { return onStatus('offline'); }
     peer?.destroy();
     const p = peer = new window.Peer(peerOptions);
     p.on('open', () => {
@@ -157,15 +161,15 @@ export function createParty({ onFriends, onStatus, onRound, onMode }) {
       c.on('open', () => { if (c === host) { heard = performance.now(); hello(); } });
       c.on('data', (m) => { if (c === host) listen(m); });
     });
-    p.on('error', (e) => { if (p === peer) onStatus(e.type === 'peer-unavailable' ? 'Looking for the game' : 'Connecting'); });
+    p.on('error', (e) => { if (p === peer) onStatus(e.type === 'peer-unavailable' ? 'looking' : 'connecting'); });
   }
 
-  const hello = (more) => { if (host?.open) host.send({ v: VERSION, id: me, car: party.car, ...more }); };
+  const hello = (more) => { if (host?.open) host.send({ v: VERSION, id: me, look: party.look, ...more }); };
 
   function listen(m) {
     if (!m || typeof m !== 'object') return;
     if (m.v !== VERSION || m.full) {
-      onStatus(m.full ? 'This game is full' : 'Reload the page on both devices');
+      onStatus(m.full ? 'full' : 'reload');
       peer.destroy();
       host = 'over';
       return;
@@ -173,11 +177,11 @@ export function createParty({ onFriends, onStatus, onRound, onMode }) {
     heard = performance.now();
     if (m.mode === 'menu' || !(m.seat > 0)) { // or a game that began before you came
       current = null;
-      onStatus(m.mode === 'menu' ? 'Waiting for your friend to start' : 'You are in from the next game');
+      onStatus('waiting');
       return onMode('menu');
     }
     if (m.round !== current) {
-      const next = PLACES.includes(m.place) && readRound(m, isCar);
+      const next = PLACES.includes(m.place) && readRound(m, isLook);
       if (!next || heard - began < 1000) return; // building a place takes a while, so not many times a second
       began = heard;
       current = m.round;
