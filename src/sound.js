@@ -1,11 +1,13 @@
 // All sound is made here from simple waves and noise, so there is nothing to download.
+import { createMusic } from './music.js';
 import { kept } from './page.js';
 
-const KEY = 'neon-drift-sound';
+const KEY = 'neon-drift-sound', CHOICES = ['on', 'effects', 'off']; // with music, without music, silent
 const GEARS = [0, 9, 16, 24, 33, 44, 62]; // speed at which each gear ends, m/s
 
 export function createSound() {
-  let on = kept.get(KEY) !== 'off', silent = false, ctx = null, out, noise, engine, rival, skid, rush, second = 99;
+  let choice = CHOICES.includes(kept.get(KEY)) ? kept.get(KEY) : 'on', on = choice !== 'off';
+  let silent = false, ctx = null, music, out, noise, engine, rival, skid, rush, second = 99;
 
   const level = () => (on && !silent ? 0.55 : 0);
   const glide = (param, value, time = 0.05) => param.setTargetAtTime(value, ctx.currentTime, time);
@@ -56,6 +58,7 @@ export function createSound() {
     rival = motor('sawtooth');
     skid = wind('bandpass', 1100, 3);
     rush = wind('bandpass', 700, 0.7);
+    music = createMusic(ctx, out);
   }
 
   // Browsers allow sound only after a tap or a key on this page, and iPads may ask again after a call.
@@ -65,6 +68,8 @@ export function createSound() {
     if (ctx.state !== 'running') ctx.resume().catch(() => {});
   };
   for (const type of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(type, wake, true);
+  // Nothing plays on behind another app or tab.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (ctx) wake(); } else ctx?.suspend().catch(() => {}); });
 
   // A tone that slides from one pitch to another and fades.
   const tone = (from, to, time, volume, type = 'sine', wait = 0) => {
@@ -125,10 +130,11 @@ export function createSound() {
   };
 
   return {
-    get on() { return on; },
+    get choice() { return choice; },
     toggle() {
-      on = !on;
-      kept.set(KEY, on ? 'on' : 'off');
+      choice = CHOICES[(CHOICES.indexOf(choice) + 1) % CHOICES.length];
+      on = choice !== 'off';
+      kept.set(KEY, choice);
       wake();
       if (ctx) glide(out.gain, level(), 0.02);
       return on;
@@ -138,6 +144,9 @@ export function createSound() {
       silent = yes;
       if (ctx) glide(out.gain, level(), 0.02);
     },
+
+    // Every frame: the song that belongs here, how it sounds, and the one that probably comes next. See src/music.js.
+    song(name, how) { if (ctx?.state === 'running') music.play(choice === 'on' && !silent ? name : null, how); },
 
     tap(kind) { if (on && ctx?.state === 'running') taps[kind](); },
 
