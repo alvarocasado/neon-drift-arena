@@ -85,6 +85,7 @@ button > .ic { margin: auto; }
 #credits { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; height: var(--bar); display: flex; align-items: center; justify-content: center; gap: 12px; font-size: 22px; font-weight: 700; }
 #skip { position: absolute; z-index: 1; right: var(--right); bottom: 0; height: var(--bar); display: flex; align-items: center; font-size: 22px; animation: skip 1.4s ease-in-out infinite; }
 @keyframes skip { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { #replay::before, #replay::after, #skip { animation: none; } }
 .replay .panel, .replay #hud > :not(#tools), .replay #camera, .replay #touch { opacity: 0; }
 #map { position: absolute; right: var(--right); top: calc(var(--top) + 54px); width: 118px; height: 88px; border-radius: 12px; background: #05080f90; }
 #pair p, #party p, #hold p { margin: 0; font-size: 15px; }
