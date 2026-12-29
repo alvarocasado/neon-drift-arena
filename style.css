@@ -23,6 +23,7 @@ body {
 #view.dim { opacity: 0; transition-duration: .15s; }
 button { font: inherit; color: inherit; cursor: pointer; touch-action: none; }
 button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.noring button:focus-visible { outline: none; }
 
 /* Pictures. They are as high as the text beside them, see icons.js. */
 .ic { display: block; width: 1.25em; height: 1.25em; flex: none; }
@@ -119,7 +120,7 @@ button > .ic { margin: auto; }
 #fire { --tone: var(--cyan); bottom: calc(var(--bottom) + var(--pad) + 22px); }
 
 .cover {
-  position: absolute; inset: 0; overflow: auto; display: grid; align-items: end;
+  position: absolute; inset: 0; overflow: hidden auto; display: grid; align-items: end;
   padding: var(--top) var(--right) calc(var(--bottom) + 12px) var(--left);
   background: linear-gradient(#05080f00 0%, #05080fc8 60%);
 }
@@ -165,14 +166,15 @@ button > .ic { margin: auto; }
 
 #help { align-items: center; justify-items: center; background: #05080fe8; text-align: center; }
 #help > div { width: 100%; max-width: 980px; }
-#howto { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px; margin-bottom: 14px; font-size: 22px; }
-.block { padding: 8px 14px; border: 1.5px solid #28f0e040; border-radius: 14px; text-align: left; }
+#howto { columns: 290px 3; column-gap: 12px; margin-bottom: 14px; font-size: 22px; }
+.block { break-inside: avoid; margin-bottom: 12px; padding: 8px 14px; border: 1.5px solid #28f0e040; border-radius: 14px; text-align: left; }
 .block p { margin: 0; min-height: 46px; display: flex; align-items: center; gap: 7px; }
 .block .round { font-size: .8em; }
 #gotIt { min-width: 190px; }
 
 h2 { margin: 0 0 4px; font-size: 40px; line-height: 1; font-weight: 700; letter-spacing: -.02em; }
-h1 { margin: 0 0 8px; font-size: clamp(36px, 9vw, 60px); line-height: 1; font-weight: 700; letter-spacing: -.02em; }
+h1 { margin: 0 0 8px; font-size: clamp(30px, 8vw, 64px); line-height: 1; font-weight: 800; font-style: italic; letter-spacing: -.02em; text-transform: uppercase; }
+h1 i { color: #ff7aac; }
 .main {
   min-height: 56px; padding: 0 34px; border: 0; border-radius: 12px;
   background: var(--cyan); color: #04211f; font-size: 20px; font-weight: 700;
@@ -180,6 +182,11 @@ h1 { margin: 0 0 8px; font-size: clamp(36px, 9vw, 60px); line-height: 1; font-we
 #start, #maps, #cars { padding-left: 0; padding-right: 0; justify-items: stretch; text-align: center; background: linear-gradient(#05080f00 25%, #05080fc0 85%); }
 #start > div, #maps > div, #cars > div { max-width: none; min-width: 0; }
 #start h1, .steps, #going { margin-bottom: 12px; text-shadow: 0 0 14px #05080f, 0 0 4px #05080f; }
+#start h1 { margin-bottom: 16px; text-shadow: 0 0 .06em #28f0e0, 0 0 .3em #28f0e0b0, 0 0 .9em #05080f; }
+#start h1 i { text-shadow: 0 0 .06em #ff3d7f, 0 0 .3em #ff3d7fb0, 0 0 .9em #05080f; }
+#going:empty { display: none; }
+.steps > span { font-size: 18px; font-weight: 600; }
+.steps { width: fit-content; min-height: 0; margin-left: auto; margin-right: auto; padding: 4px 10px; border-radius: 12px; background: #05080f90; }
 #going { margin-top: 0; }
 #also { margin: 0 0 8px; text-shadow: 0 0 4px #05080f; }
 #also:empty { display: none; }
@@ -196,15 +203,15 @@ h1 { margin: 0 0 8px; font-size: clamp(36px, 9vw, 60px); line-height: 1; font-we
 /* The menu's carousels: a row of cards that snap to the middle, from edge to edge. */
 .carousel { position: relative; margin-bottom: 14px; }
 .cards {
-  --card: min(320px, 66vw); position: relative; display: flex; gap: 14px; padding: 6px calc(50% - var(--card) / 2);
+  --card: min(320px, 66vw); position: relative; display: flex; gap: 14px; padding: 14px calc(50% - var(--card) / 2);
   overflow: auto hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior: contain; touch-action: pan-x;
 }
 .cards::-webkit-scrollbar { display: none; }
 .cards button {
   flex: 0 0 var(--card); scroll-snap-align: center; display: grid; gap: 2px; padding: 16px 12px 12px; background: #05080fd8 !important;
-  line-height: 1.25; touch-action: pan-x; opacity: .5; scale: .88; transition: opacity .2s, scale .2s;
+  line-height: 1.25; touch-action: pan-x; opacity: .5; scale: .88; transition: opacity .2s, scale .2s, box-shadow .2s;
 }
-.cards button.on { opacity: 1; scale: 1; border-color: var(--cyan) !important; }
+.cards button.on { opacity: 1; scale: 1; border-color: var(--tone, var(--cyan)) !important; box-shadow: 0 0 16px -3px var(--tone, var(--cyan)); }
 .cards svg:not(.ic) { width: 100%; height: min(200px, 24vh); margin-bottom: 8px; }
 .cards canvas { width: 100%; height: min(200px, 24vh); margin-bottom: 8px; mask-image: radial-gradient(closest-side, #000 75%, transparent); }
 #garage .cards button { background: var(--night) !important; }
@@ -215,17 +222,17 @@ h1 { margin: 0 0 8px; font-size: clamp(36px, 9vw, 60px); line-height: 1; font-we
 #modes .cards > button > span { font-size: 22px; font-weight: 600; }
 .cards span > * { margin: 0 4px; }
 #garage .cards canvas { height: min(200px, 22vh); }
-.dots { display: flex; justify-content: center; gap: 8px; margin-top: 8px; }
-.dots i { width: 8px; height: 8px; border-radius: 50%; background: #eafcff50; }
-.dots i.on { background: var(--cyan); }
-.arrow { position: absolute; top: calc(50% - 36px); width: 52px; padding: 0; }
-.arrow { left: calc(50% - 250px); }
-.arrow + .arrow { left: auto; right: calc(50% - 250px); }
+/* Below the cards: which one of them it is, and arrows for a mouse */
+.below { display: flex; justify-content: center; align-items: center; gap: 16px; }
+.dots { display: flex; gap: 8px; }
+.dots i { width: 8px; height: 8px; border-radius: 4px; background: #eafcff50; transition: width .2s, background .2s; }
+.dots i.on { width: 22px; background: var(--cyan); }
+.cover button.arrow { width: 48px; min-height: 40px; padding: 0; }
 @media (pointer: coarse), (max-width: 540px) { .arrow { display: none; } } /* there you swipe */
 @media (prefers-reduced-motion: reduce) { .cards button { transition: none; } }
 #go, #choose, #drive { min-width: 170px; margin: 5px; vertical-align: top; }
-#go.busy { width: auto; height: auto; border: 0; border-radius: 12px; animation: none; }
-#go.busy::before { content: ''; display: block; width: 24px; height: 24px; margin: auto; border: 3px solid; border-right-color: transparent; border-radius: 50%; animation: turn 1s linear infinite; }
+#go.busy { width: auto; height: auto; border: 0; background: none; color: var(--cyan); animation: none; }
+#go.busy::before { content: ''; display: block; width: 30px; height: 30px; margin: auto; border: 3px solid; border-right-color: transparent; border-radius: 50%; animation: turn 1s linear infinite; }
 #toHome, #undo, #joystick, #friends { margin: 5px; padding: 0 20px; min-width: 72px; vertical-align: top; min-height: 56px !important; }
 @media (max-width: 420px) { #go { min-width: 130px; } #friends { padding: 0 14px; } }
 .main:disabled { background: #28f0e030; color: var(--ink); }
@@ -263,7 +270,47 @@ h1 { margin: 0 0 8px; font-size: clamp(36px, 9vw, 60px); line-height: 1; font-we
   #garage { margin-bottom: 6px; }
   #looks { margin-bottom: 2px; }
   .cover button.dot { width: 38px; height: 38px; min-height: 38px !important; }
-  #results button { min-height: 44px !important; }
+  #results button:not(.dot) { min-height: 44px !important; }
   #order li { padding: 3px 4px; font-size: 15px; }
 }
 @media (max-width: 360px) { .row { gap: 5px; } .cover button.dot { width: 38px; height: 38px; min-height: 38px; } }
+
+/* While the game loads there is only its name. */
+#start.loading { align-items: center; }
+.loading .corner, .loading .carousel, .loading #friends { display: none; }
+
+/* How it moves. Whoever asks their device for less movement gets the screens at once. */
+.paper { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.paper i { position: absolute; left: 0; top: 0; width: 8px; height: 13px; border-radius: 2px; }
+#results > div { position: relative; } /* in front of the paper */
+@media (hover: hover) {
+  .cover button:not(.main, .dot, .cards *):hover, #tools button:hover { border-color: var(--cyan); background: #0c2530d0; }
+  .main:not(:disabled):hover { background: #6ff8ec; }
+  .cards button:not(.on):hover { opacity: .8; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cover button:not(.cards *), #tools button { transition: scale .12s, background .15s, border-color .15s; }
+  .cover button:not(.cards *, :disabled):active, #tools button:active { scale: .94; }
+  .cards button.on:active { scale: .97; }
+
+  /* A screen comes in from the side it lies on. main.js says which in data-way. */
+  .cover:not(.loading) > div:not(#offer, .corner) { animation: in .24s ease-out backwards; }
+  [data-way=on] .cover:not(.loading) > div:not(#offer, .corner) { animation-name: on; }
+  [data-way=back] .cover:not(.loading) > div:not(#offer, .corner) { animation-name: back; }
+  .cover:not(.loading) > .corner, #menu, #results, #pair, #party, #hold, #help { animation: fade .24s ease-out backwards; }
+  @keyframes in { from { opacity: 0; scale: .95; } }
+  @keyframes on { from { opacity: 0; translate: 56px; } }
+  @keyframes back { from { opacity: 0; translate: -56px; } }
+  @keyframes fade { from { opacity: 0; } }
+
+  #won > * { animation: pop .45s .1s backwards; }
+  #won > :last-child { animation-delay: .22s; }
+  .way > i > i { animation: grow .7s 1s ease-in-out backwards; }
+  @keyframes grow { from { width: var(--from); } }
+
+  /* The countdown, what happens to you, and your place when it changes */
+  .call > * { display: inline-block; animation: call .3s ease-out backwards; }
+  @keyframes call { from { opacity: 0; scale: 1.7; } }
+  .ranked .place b { display: inline-block; transform-origin: left; animation: place .45s ease-out; }
+  @keyframes place { from { scale: 1.8; color: #fff; } }
+}
