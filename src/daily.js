@@ -5,7 +5,8 @@ import { bends, curve, wrap } from './curve.js';
 // What makes a good road, in metres. All much like the maps in maps.js. turns: all bends together, in
 // radians, so no day is just a round.
 export const LIMITS = { short: 850, long: 1050, apart: 23, tight: 13, turns: 12, reach: 150 };
-const LOOKS = [{ look: 'city', color: '#ff5fd0' }, { look: 'beach', color: '#5fb4ff' }, { look: 'glades', color: '#ffd35a' }];
+// The colours keep clear of pink, which warns of a bend.
+const LOOKS = [{ look: 'city', color: '#3dffa2' }, { look: 'beach', color: '#5fb4ff' }, { look: 'glades', color: '#ffd35a' }];
 const SIDE = 7;                  // the road goes around a block of squares, at most this many across and deep
 const BEHIND = 42, AHEAD = 24;   // around the start line the road is about straight for this long
 const STRAIGHT = 1 / 90;

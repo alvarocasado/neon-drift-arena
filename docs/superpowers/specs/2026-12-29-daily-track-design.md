@@ -1,6 +1,6 @@
 # Daily track: design
 
-Status: waiting for approval. Size: a small change (one new file, small edits to the menu, results and friends code).
+Status: approved on 2026-12-29. Size: a small change (one new file, small edits to the menu, results and friends code).
 
 ## Intent
 
@@ -34,7 +34,7 @@ A reason to come back tomorrow: one extra card among the race maps, whose road h
 - **Good roads.** A shape is kept only if it is 850 to 1,050 m long (close to the current maps), fits the ground, never comes within 21 m of itself, has no bend tighter than the tightest on the current maps, and has a straight long enough for the start grid. No bridges at first.
 - **Setting.** City, beach and swamp in turn. On the beach, the shore follows from the easternmost point of the road.
 - **Power-ups and loose things** go at shares of the lap like those of the current maps, with loose things at bends.
-- **Rivals.** The 14 lap times that set the drivers' level are estimated from the racing line and the speeds the drivers plan. A first rough estimate was up to 20% off on the current maps. The goal is within 5%. If tuning can't reach that, the game measures the lap in small steps while the card is shown.
+- **Rivals.** The 14 lap times that set the drivers' level are estimated from the racing line and the speeds the drivers plan. A first rough estimate was up to 20% off on the current maps. Following the pedals of the drivers along the line brought it within 5%, in about 10 ms.
 - **Best time and ghost** are kept for one day only; older ones are deleted.
 - **Friends.** The host sends the day. A friend's device accepts only a whole number within two days of its own date, so a stranger can't make it build anything else. The message version goes up, so an older copy asks to reload.
 

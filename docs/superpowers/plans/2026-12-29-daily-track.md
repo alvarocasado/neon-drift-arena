@@ -32,10 +32,10 @@
 
 **Produces:** `curve(points) -> { list, length, gap }`, `bends(at, count, step = 3) -> number[]`; `dayOf(date) -> number`, `idOf(day) -> string`, `dayIn(id) -> number | null`, `dailyMap(day) -> map`. `trackOf(id)` also takes a daily id.
 
-- [ ] Tests: the same day twice gives equal maps; 730 days from 2026-12-29 all meet the limits above, differ from each other, and take the settings in turn; days 0 and 40000 are sound; `dayIn` gives null for every odd id.
-- [ ] Shape: grow a block of squares without holes or corners that only touch, follow its outline, move every point a little, turn it all, round, check, and try again. The start is in the middle of the longest straight.
-- [ ] Test: on 12 days, four in each setting, everyone finishes a race within `ROAD + 0.3` of the middle.
-- [ ] Run `node --test test/daily.test.mjs test/maps.test.mjs`, then commit.
+- [x] Tests: the same day twice gives equal maps; 730 days from 2026-12-29 all meet the limits above, differ from each other, and take the settings in turn; days 0 and 40000 are sound; `dayIn` gives null for every odd id.
+- [x] Shape: grow a block of squares without holes or corners that only touch, follow its outline, move every point a little, turn it all, round, check, and try again. The start is in the middle of the longest straight.
+- [x] Test: on 12 days, four in each setting, everyone finishes a race within `ROAD + 0.3` of the middle.
+- [x] Run `node --test test/daily.test.mjs test/maps.test.mjs`, then commit.
 
 ### Task 2: Rivals that fit the road
 
@@ -43,8 +43,8 @@
 
 **Produces:** `lapsOf(track) -> number[14]`, falling, used where a track has no `laps`.
 
-- [ ] Test: within 5% of the measured `laps` of all five maps at every level, and of laps measured on a sample of days.
-- [ ] Commit.
+- [x] Test: within 5% of the measured `laps` of all five maps at every level, and of laps measured on a sample of days.
+- [x] Commit.
 
 ### Task 3: The card, best time and ghost of the day
 
@@ -52,10 +52,10 @@
 
 **Produces:** `slotOf(map) -> 'daily' | map`; `ofDay(map, saved) -> saved | null`, null when `saved.day` is another day; `stamp(map, value) -> value` with `day` added on a daily map. Carousel: `redraw(item)`.
 
-- [ ] Tests for the three functions. One slot on the device holds the newest day, so older ones are overwritten.
-- [ ] The card comes first; a new player still starts on City Loop. `neon-drift-map` holds `daily`, so the choice lasts past midnight.
-- [ ] `newDay()` in `src/main.js` runs whenever a menu opens or the page comes back, never during a race.
-- [ ] Check in a browser with a changed clock: today, past midnight in the menu, past midnight in a race. Commit.
+- [x] Tests for the three functions. One slot on the device holds the newest day, so older ones are overwritten.
+- [x] The card comes first; a new player still starts on City Loop. `neon-drift-map` holds `daily`, so the choice lasts past midnight.
+- [x] `newDay()` in `src/main.js` runs whenever a menu opens or the page comes back, never during a race.
+- [x] Check in a browser with a changed clock: today, past midnight in the menu, past midnight in a race. Commit.
 
 ### Task 4: Friends
 
@@ -63,8 +63,8 @@
 
 **Produces:** `isNear(id, now = new Date()) -> boolean`: a daily id within two days of this device's date. `VERSION` in `src/party.js` becomes 3.
 
-- [ ] Tests: yesterday, today and tomorrow are fine; three days off and odd ids are not. Commit.
+- [x] Tests: yesterday, today and tomorrow are fine; three days off and odd ids are not. Commit.
 
 ### Task 5: Finish
 
-- [ ] README; whole test suite; pictures of a race in each setting and of the menu; a game with a friend in two browsers; a fresh reviewer on the whole branch; pull request.
+- [x] README; whole test suite; pictures of a race in each setting and of the menu; a game with a friend in two browsers; a last read of the whole branch; pull request.

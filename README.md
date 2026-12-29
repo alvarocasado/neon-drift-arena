@@ -12,7 +12,11 @@ Football is two against two in the stadium: you and a computer team mate against
 
 A goal is shown again in slow motion from the side of the pitch, and so is the last knockout when a fight is over. A tap, Space or a button on the phone joystick skips it. With friends everyone can skip their own, and the kick-off comes at the same time for all.
 
-The game speaks in pictures, so it needs no translation: only the names of places, cars and drivers are words. The question mark on the start screen shows how to play. The start screen has Race, Ghost, Arena, Football and Free drive. A race and Ghost then ask for a map, a fight for an arena, and all five ask for a car. The maps are City Loop, three along Miami Beach at night, and a glowing swamp. Ocean Sprint is fast, Palm Twist is full of bends, Sunset Bridge crosses over itself, and Glow Glades has long bends to slide through. The game keeps your best times for each.
+The game speaks in pictures, so it needs no translation: only the names of places, cars and drivers are words. The question mark on the start screen shows how to play. The start screen has Race, Ghost, Arena, Football and Free drive. A race and Ghost then ask for a map, a fight for an arena, and all five ask for a car. The maps are City Loop, three along Miami Beach at night, and a glowing swamp. Ocean Sprint is fast, Palm Twist is full of bends, Sunset Bridge crosses over itself, and Glow Glades has long bends to slide through. The game keeps your best times for each. The card with the calendar is the road of the day.
+
+## The road of the day
+
+Every day has a road of its own, made by the game from the date, so everyone gets the same one. City, beach and swamp take turns. At midnight there is a new one, and your best time and ghost start afresh. A friend you invite gets the road of your device, also when it is already tomorrow where they are.
 
 ## Ghost
 
@@ -83,9 +87,11 @@ The game was called Neon Drift Arena until December 2026. Its address, the saved
 - `src/kicker.js`: the computer drivers in football, your team mate among them. How you did in earlier matches sets how good they are.
 - `src/ball.js`: how the ball, the goals and the arrow look
 - `src/maps.js`: the five maps. Each is a list of points the road runs through, with its pick-up spots, look and lap times.
+- `src/daily.js`: makes the map of the day, and decides what a good road is (`LIMITS`). It tries shapes until one passes, and the tests check two years of them. All devices must get the same road, so it and `src/curve.js` only use sums, products and square roots. After a change that gives other roads, raise `VERSION` in `src/party.js`.
+- `src/curve.js`: the smooth line through the points of a map
 - `src/track.js`: turns a map into a road with walls, and tells where on it a car is. A bridge is only drawn high: the cars drive on flat ground, and those on it and under it can't touch.
 - `src/lap.js`: writes down your best lap on a map and lets the ghost drive it again. A lap that doesn't fit the road, for example after the map changed, is ignored.
-- `src/driver.js`: the computer drivers in a race. They follow a level set by your last five races, the newest counting most (your first race adjusts lap by lap). If a map or the car changes, measure the map's `laps` again (see below).
+- `src/driver.js`: the computer drivers in a race. They follow a level set by your last five races, the newest counting most (your first race adjusts lap by lap). If a map or the car changes, measure the map's `laps` again (see below). For the road of the day `lapsOf` works them out, within 5% of measured ones.
 - `src/weapons.js`: the gun and the boost. The numbers to tune are at the top.
 - `src/powerups.js`: the pick-ups and what each does. The numbers to tune are at the top.
 - `src/vehicles.js`: the four vehicles, as lists of points. They are our own designs, and they all drive the same.
