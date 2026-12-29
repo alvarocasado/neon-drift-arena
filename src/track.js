@@ -1,54 +1,13 @@
 // Turns the points of a map into a road: a closed loop with walls, and the line the computer drivers follow.
 import { addThings, decks, pushWall } from './arena.js';
+import { bends, curve, wrap } from './curve.js';
+import { dailyMap, dayIn } from './daily.js';
 import { clamp } from './math.js';
 import { MAPS } from './maps.js';
 
 export const ROAD = 9;      // half width, metres
-const GAP = 3;              // rough metres between samples
 export const WALL_HEIGHT = 1.4;
 const RAMP = 58, FLAT = 24, NEAR = 42; // metres of ramp, half the level part of the bridge, and how far around the crossing the two roads are kept apart
-
-const wrap = (i, n) => ((i % n) + n) % n;
-
-function curve(points) {
-  // A Catmull-Rom curve through the points, then sampled again at even distances.
-  const n = points.length, fine = [];
-  for (let i = 0; i < n; i++) {
-    const [a, b, c, d] = [-1, 0, 1, 2].map((k) => points[wrap(i + k, n)]);
-    for (let k = 0; k < 40; k++) {
-      const t = k / 40;
-      fine.push([0, 1].map((q) => 0.5 * (2 * b[q] + (c[q] - a[q]) * t
-        + (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * t * t + (3 * b[q] - a[q] - 3 * c[q] + d[q]) * t ** 3)));
-    }
-  }
-  const far = [0];
-  for (let i = 0; i < fine.length; i++) {
-    const p = fine[i], q = fine[(i + 1) % fine.length];
-    far.push(far[i] + Math.hypot(q[0] - p[0], q[1] - p[1]));
-  }
-  const length = far.at(-1), count = Math.round(length / GAP), gap = length / count;
-  const list = [];
-  for (let i = 0, k = 0; i < count; i++) {
-    while (far[k + 1] < i * gap) k++;
-    const t = (i * gap - far[k]) / (far[k + 1] - far[k]), p = fine[k], q = fine[(k + 1) % fine.length];
-    list.push({ x: p[0] + (q[0] - p[0]) * t, z: p[1] + (q[1] - p[1]) * t });
-  }
-  list.forEach((p, i) => {
-    const a = list[wrap(i - 1, count)], b = list[wrap(i + 1, count)], d = Math.hypot(b.x - a.x, b.z - a.z);
-    p.tx = (b.x - a.x) / d;
-    p.tz = (b.z - a.z) / d;
-  });
-  return { list, length, gap };
-}
-
-// How sharply a path bends at each point, as one over the radius.
-function bends(at, count, step = 3) {
-  return Array.from({ length: count }, (_, i) => {
-    const a = at(wrap(i - step, count)), b = at(i), c = at(wrap(i + step, count));
-    const ab = Math.hypot(b.x - a.x, b.z - a.z), bc = Math.hypot(c.x - b.x, c.z - b.z), ca = Math.hypot(a.x - c.x, a.z - c.z);
-    return (2 * Math.abs((b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x))) / Math.max(1e-6, ab * bc * ca);
-  });
-}
 
 // Where the road crosses over itself, as the samples [below, above].
 function crossing({ list, gap }) {
@@ -119,7 +78,7 @@ function makeTrack(map) {
 }
 
 const made = {};
-export const trackOf = (id) => (made[id] ??= makeTrack(MAPS.find((map) => map.id === id))); // made the first time it is needed
+export const trackOf = (id) => (made[id] ??= makeTrack(MAPS.find((map) => map.id === id) ?? dailyMap(dayIn(id)))); // made the first time it is needed
 
 // Where a car is on the road, given where it was. On a bridge it only touches what is up there with it.
 export function trace(track, { body }, old = null) {

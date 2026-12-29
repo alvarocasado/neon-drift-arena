@@ -12,8 +12,9 @@ import { REPLAY, createReplay } from './replay.js';
 import { ARENAS } from './arenas.js';
 import { TEAMS } from './football.js';
 import { MAPS } from './maps.js';
+import { dailyMap, dayOf, slotOf } from './daily.js';
 import { mapOf, trialOf } from './lap.js';
-import { MODES, createCarousel, createDot, drawArena, drawLooks, drawRoad, drawSteps } from './menu.js';
+import { MODES, createCarousel, createDot, drawArena, drawLooks, drawRoad, drawSteps, nameOf } from './menu.js';
 import { drawHelp } from './help.js';
 import { BUSY, dress, fill, icon, pic } from './icons.js';
 import { turnTo } from './math.js';
@@ -58,8 +59,9 @@ async function boot() {
   };
 
   // The map you race on and the arena you fight in, remembered too
-  const remembered = (places, key) => (places.find(({ id }) => id === kept.get(key)) ?? places[0]).id;
-  const where = { race: remembered(MAPS, MAP_KEY), fight: remembered(ARENAS, ARENA_KEY), arena: 'arena', football: 'pitch' };
+  const today = dailyMap(dayOf()); // the road of the day, which newDay below changes
+  const remembered = (places, key) => (places.find(({ id }) => slotOf(id) === kept.get(key)) ?? places[0]).id;
+  const where = { race: remembered([...MAPS, today], MAP_KEY), fight: remembered(ARENAS, ARENA_KEY), arena: 'arena', football: 'pitch' };
   where.trial = trialOf(where.race); // ghost mode and a race share the map you picked
 
   const poses = () => sim.racers.map((r) => sim.pose(r));
@@ -84,7 +86,7 @@ async function boot() {
       handOut();
       view.load(sim);
       hud.enter(sim);
-      if (old?.party) old.world.free();
+      if (old && sims[old.place] !== old) old.world.free(); // a game with friends, or the road of a day that is over
       if (window.game) window.game.sim = sim;
     }
     startAgain();
@@ -95,8 +97,8 @@ async function boot() {
   const phoneButtons = { start: ['go', 'last', 'next'], maps: ['choose', 'last', 'next', 'toHome'], cars: ['drive', 'last', 'next', 'paint', 'trail', 'undo'], paused: ['resume', 'restart', 'sound', 'exit'], finished: ['again', 'change', 'leave'], driving: ['camera', 'pause'], pairing: ['go'], inviting: ['ready'], help: ['gotIt'], hold: [] };
   // Their pictures, and a text where there is a name to show.
   const viewIcon = (n = 0) => (view.mode(n) === 'top' ? 'car' : 'above'), changeIcon = () => (places[modes.item.id] ? 'map' : 'car'), soundIcon = () => (sound.on ? 'sound' : 'mute');
-  const PICTURES = { go: () => modes.item.icon, choose: 'check', drive: 'play', next: 'next', last: 'back', toHome: 'undo', undo: 'undo', paint: 'paint', trail: 'trail', resume: 'play', restart: 'again', again: 'again', change: changeIcon, sound: soundIcon, exit: 'home', leave: 'home', camera: viewIcon, pause: 'pause', ready: 'next', gotIt: 'check' };
-  const NAMES = { choose: () => row().item.name, drive: () => garage.item.name };
+  const PICTURES = { go: () => modes.item.icon, choose: () => (row().item.date ? 'day' : 'check'), drive: 'play', next: 'next', last: 'back', toHome: 'undo', undo: 'undo', paint: 'paint', trail: 'trail', resume: 'play', restart: 'again', again: 'again', change: changeIcon, sound: soundIcon, exit: 'home', leave: 'home', camera: viewIcon, pause: 'pause', ready: 'next', gotIt: 'check' };
+  const NAMES = { choose: () => String(row().item.date ?? row().item.name), drive: () => garage.item.name };
   const phoneButton = (id) => [id, NAMES[id]?.() ?? '', typeof PICTURES[id] === 'function' ? PICTURES[id]() : PICTURES[id]];
   const sharing = () => !party.guest && remote.players[1].on; // two players on this screen
   // The second player's phone picks a car while the first one's works the menu.
@@ -163,7 +165,7 @@ async function boot() {
     if (state === 'start') fill($('stars'), pic('star', { color: '#ffd35a' }), rewards.stars);
     if (state === 'cars') drawPaints();
     if (state === 'finished') fill($('change'), pic(changeIcon()));
-    if ((state === 'maps' || state === 'cars') && !party.guest) drawSteps($(state).querySelector('.steps'), modes.item, Boolean(places[modes.item.id]), state, places[modes.item.id]?.item.name);
+    if ((state === 'maps' || state === 'cars') && !party.guest) drawSteps($(state).querySelector('.steps'), modes.item, Boolean(places[modes.item.id]), state, places[modes.item.id] && nameOf(places[modes.item.id].item));
     showPlace();
     tellPhone();
     finder?.want(state === 'start');
@@ -211,7 +213,7 @@ async function boot() {
     const mode = modes.item.id, { id } = places[mode].item;
     if (mode === 'fight') where.fight = id;
     else Object.assign(where, { race: id, trial: trialOf(id) });
-    kept.set(mode === 'fight' ? ARENA_KEY : MAP_KEY, id);
+    kept.set(mode === 'fight' ? ARENA_KEY : MAP_KEY, slotOf(id));
     pickCar();
   };
   const pickCar = () => {
@@ -279,7 +281,7 @@ async function boot() {
   const daily = ({ id }) => modes.item.id === 'race' && !party.size && !sharing() && rewards.goal()?.map === id && [pic('star'), `+${BONUS}`];
   const best = (item) => hud.best(placeOf(item)), moving = { onMove() { sound.tap('move'); tellPhone(); }, onStop: showPlace };
   const modes = createCarousel($('modes'), MODES, { ...moving, named: false, art: ({ art }) => art, note: ({ about }) => about, onPick: play });
-  const roads = createCarousel($('tracks'), MAPS, { ...moving, art: drawRoad, note: best, badge: daily, onPick: choose });
+  const roads = createCarousel($('tracks'), [today, ...MAPS], { ...moving, art: drawRoad, note: best, badge: daily, onPick: choose });
   const places = {
     race: roads, trial: roads,
     fight: createCarousel($('arenas'), ARENAS, { ...moving, art: drawArena, note: best, onPick: choose }),
@@ -289,6 +291,21 @@ async function boot() {
     onMove() { sound.tap('move'); mine = CARS.indexOf(garage.item); kept.set(CAR_KEY, garage.item.id); restyle(); tellPhone(); },
   });
   const row = () => (state === 'cars' ? garage : state === 'maps' ? places[modes.item.id] : modes);
+
+  // After midnight there is another road of the day. Once you have picked the old one you still get to drive it.
+  const newDay = () => {
+    const { id } = today, day = dayOf();
+    if (day === today.day || !inMenu() || state === 'cars') return;
+    Object.assign(today, dailyMap(day));
+    for (const place of [id, trialOf(id)]) {
+      if (sims[place] && sims[place] !== sim) sims[place].world.free();
+      delete sims[place];
+    }
+    if (where.race === id) Object.assign(where, { race: today.id, trial: trialOf(today.id) });
+    roads.redraw(today);
+    showPlace();
+    tellPhone();
+  };
 
   // The cars on their cards. The one in the middle turns.
   const papers = $('garage').querySelectorAll('canvas');
@@ -494,7 +511,7 @@ async function boot() {
     advance(drive, dt);
     react();
     party.send(drive);
-    if (state === 'cars') drawCars(time);
+    if (state === 'cars') drawCars(time); else newDay();
     if (state === 'driving' && replay.ready && sim.match?.cheer > 0 && replay.waited > REPLAY.wait) startReplay();
     if (!showReplay(dt)) view.draw(between(left / STEP), [drive.brake > 0, remote.players[1].brake], dt, STEP - left);
     sound.update(sim, moving && !replay.on, drive.throttle);

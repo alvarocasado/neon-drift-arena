@@ -229,6 +229,7 @@ h1 i { color: #ff7aac; }
 #garage .cards button { background: var(--night) !important; }
 .cards svg:not(.ic) path { vector-effect: non-scaling-stroke; }
 .cards b { font-size: 24px; }
+.cards b > * { margin: 0 3px; }
 .cards > button > span { min-height: 1.3em; font-size: 18px; font-variant-numeric: tabular-nums; }
 .cards > button > span:empty { display: none; }
 #modes .cards > button > span { font-size: 22px; font-weight: 600; }

@@ -54,6 +54,36 @@ function speeds({ count, gap, bend }, corner) {
   return v;
 }
 
+// How long a lap takes a driver on its own at every level, like `laps` in maps.js, for a road nobody measured. It follows the
+// racing line the way drive() below works the pedals, and leaves out the steering.
+export function lapsOf(track) {
+  const { count, bend, spot, line } = track, dt = 1 / 60, laps = [];
+  const steps = line.map((side, i) => {
+    const a = spot(i, side), b = spot(i + 1, line[(i + 1) % count]);
+    return Math.hypot(b.x - a.x, b.z - a.z);
+  });
+  for (let level = LEVEL.min; level <= LEVEL.max; level++) {
+    const plan = speeds(track, level), passed = [];
+    let speed = 20, i = 0, along = 0;
+    for (let t = 0; passed.length < 2; t += dt) {
+      const over = speed - plan[(i + 1) % count], brake = over > 1 ? clamp(over * 0.25, 0.2, 1) : 0;
+      const push = over > 0 ? 0 : clamp(-over * 0.7 + 0.15, 0, 1) * Math.min(CAR.engine, CAR.power / Math.max(4, speed));
+      const pull = (push - brake * CAR.brake - CAR.drag * speed * speed - CAR.rolling) / CAR.mass;
+      speed = Math.max(3, speed + (pull - bend[i] * speed * speed * 0.06) * dt); // bends cost a little speed
+      along += speed * dt;
+      while (along > steps[i]) {
+        along -= steps[i];
+        i = (i + 1) % count;
+        if (!i) passed.push(t);
+      }
+    }
+    // The best drivers slide wide now and then. A higher level is always quicker, as levelOf needs.
+    const lap = (passed[1] - passed[0]) * (1 + 0.0007 * Math.max(0, level - 8) ** 2);
+    laps.push(Math.min(lap, (laps.at(-1) ?? Infinity) - 0.05));
+  }
+  return laps;
+}
+
 // When each power-up is worth using
 const worthIt = {
   shield: ({ gear }) => !gear.shield,

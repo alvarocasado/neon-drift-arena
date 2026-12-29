@@ -2,6 +2,7 @@
 import { LAPS } from './sim.js';
 import { FIGHT } from './fight.js';
 import { MATCH, TEAMS } from './football.js';
+import { ofDay, slotOf, stamp } from './daily.js';
 import { mapOf, isTrial } from './lap.js';
 import { ITEMS } from './powerups.js';
 import { fill, icon, pic } from './icons.js';
@@ -241,10 +242,10 @@ export function createHud() {
       .sort((a, b) => a.lap - b.lap);
   };
   const saveTrial = (sim) => {
-    const all = best(), map = mapOf(sim.place), old = all.maps[map] ?? {}, lap = Math.min(...sim.times);
+    const all = best(), map = mapOf(sim.place), old = ofDay(map, all.maps[slotOf(map)]) ?? {}, lap = Math.min(...sim.times);
     record((!sim.toBeat || lap < sim.toBeat) && [pic('car'), { arrow: true }, pic('ghost', { color: GHOST })]); // this lap is the ghost from now on
     sayNext(0, 0);
-    kept.set(KEY, JSON.stringify({ ...all, maps: { ...all.maps, [map]: { ...old, lap: old.lap ? Math.min(old.lap, lap) : lap } } }));
+    kept.set(KEY, JSON.stringify({ ...all, maps: { ...all.maps, [slotOf(map)]: stamp(map, { ...old, lap: old.lap ? Math.min(old.lap, lap) : lap }) } }));
   };
 
   const hud = {
@@ -331,7 +332,7 @@ export function createHud() {
       if (sim.trial) return saveTrial(sim);
       if (sim.fight) return saveFight(sim);
       if (sim.match) return saveMatch(sim);
-      const you = sim.racers[0], all = best(), old = all.maps[sim.place] ?? {}, beat = (a, b) => !b || a < b;
+      const you = sim.racers[0], all = best(), old = ofDay(sim.place, all.maps[slotOf(sim.place)]) ?? {}, beat = (a, b) => !b || a < b;
       const race = beat(you.finish, old.race), lap = beat(you.bestLap, old.lap);
       // The cup stands by what is a new record: the race, or the lap.
       const cup = pic('trophy', { color: GOLD });
@@ -339,19 +340,19 @@ export function createHud() {
       sayNext(sim.level / sim.before - 1, 0.03);
       kept.set(KEY, JSON.stringify({
         ...all, level: sim.level, races: sim.races,
-        maps: { ...all.maps, [sim.place]: { race: race ? you.finish : old.race, lap: lap ? you.bestLap : old.lap } },
+        maps: { ...all.maps, [slotOf(sim.place)]: stamp(sim.place, { race: race ? you.finish : old.race, lap: lap ? you.bestLap : old.lap }) },
       }));
     },
     // Your last races on this device. Before they were kept, only the level was.
     skill: (sim) => (sim.fight ? best().arena : best().football)?.skill,
     races: () => { const { races, level } = best(); return races ?? (level ? [level] : []); },
     // The lap the ghost drives on a map. What is kept may be anything, so readLap in lap.js checks it.
-    lap(map) { try { return laps[map] ??= JSON.parse(kept.get(LAP_KEY + map)); } catch { return null; } },
-    keepLap(map, lap) { laps[map] = lap; kept.set(LAP_KEY + map, JSON.stringify(lap)); },
+    lap(map) { try { return laps[map] ??= ofDay(map, JSON.parse(kept.get(LAP_KEY + slotOf(map)))); } catch { return null; } },
+    keepLap(map, lap) { laps[map] = lap; kept.set(LAP_KEY + slotOf(map), JSON.stringify(stamp(map, lap))); },
     // Your best in a place
     best(place) {
       if (isTrial(place)) { const lap = this.lap(mapOf(place))?.time; return lap > 0 ? [pic('ghost'), exact(lap)] : []; }
-      const all = best(), race = all.maps[place]?.race, most = bestFight(all.arena, place), cup = pic('trophy', { color: GOLD });
+      const all = best(), race = ofDay(place, all.maps[slotOf(place)])?.race, most = bestFight(all.arena, place), cup = pic('trophy', { color: GOLD });
       if (place === 'pitch') return all.football ? [cup, `${all.football.won}/${all.football.played}`] : [];
       if (most) return [cup, most, pic('knock')];
       return race ? [cup, time(race)] : [];

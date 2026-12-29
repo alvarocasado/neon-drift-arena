@@ -10,7 +10,7 @@ import { createFight, fresh, nextSkill, SKILL } from './fight.js';
 import { createHunter } from './hunter.js';
 import { BALL, START_SKILL, TEAMS, buildBall, createMatch, isPitch, mateSkill, pitchOf } from './football.js';
 import { createKicker } from './kicker.js';
-import { createDriver, DRIVERS, LEVEL, clampLevel, levelOf, levelFrom, remember, usable } from './driver.js';
+import { createDriver, DRIVERS, LEVEL, clampLevel, levelOf, levelFrom, remember, usable, lapsOf } from './driver.js';
 
 export const STEP = 1 / 120;
 export const LAPS = 3;
@@ -31,6 +31,7 @@ export function createSim(RAPIER, place = 'arena', random = Math.random, party =
   const fighting = isArena(place), football = isPitch(place), racing = !fighting && !football && place !== 'arena';
   const trial = racing && isTrial(place);
   const track = racing ? trackOf(mapOf(place)) : null, arena = racing ? null : football ? pitchOf() : arenaOf(place);
+  const laps = racing ? track.laps ?? lapsOf(track) : null; // how good a lap is
   const ground = racing ? buildTrack(RAPIER, world, track) : buildArena(RAPIER, world, arena);
   const ball = football ? buildBall(RAPIER, world) : null;
   if (ball) ground.things.push({ kind: 'ball', body: ball, r: BALL.r, at: { x: 0, y: BALL.r, z: 0, turn: 0 } });
@@ -225,7 +226,7 @@ export function createSim(RAPIER, place = 'arena', random = Math.random, party =
   // Your last races set how good the drivers are, and that stays the same during a race.
   // Only your first race has nothing to go on, so there they move towards your level after each lap.
   function adapt(lap, opening) {
-    const yours = levelOf(opening ? lap - STANDING_START : lap, track.laps);
+    const yours = levelOf(opening ? lap - STANDING_START : lap, laps);
     drove.push(yours);
     if (!sim.races.length) sim.setLevel(sim.level * clamp(1 + 0.6 * (yours / sim.level - 1), 0.85, 1.2));
     if (!you.finish) return;
