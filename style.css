@@ -68,6 +68,8 @@ button > .ic { margin: auto; }
 .race > div { display: flex; align-items: center; gap: 5px; min-height: 22px; }
 .race .place { gap: 0; line-height: 1.2; }
 .race b { font-size: 26px; color: var(--cyan); }
+.race .place > .pic { margin-right: 6px; }
+.race .late b { color: var(--hot); }
 .call { position: absolute; left: 0; right: 0; top: 26%; text-align: center; font-size: clamp(56px, 16vh, 120px); font-weight: 700; line-height: 1; text-shadow: 0 0 24px #05080f; }
 .call.small { font-size: 44px; color: var(--hot); }
 .call > * { margin: 0 .1em; filter: drop-shadow(0 0 5px #05080f); }

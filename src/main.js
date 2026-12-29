@@ -8,6 +8,7 @@ import { createRemote } from './remote.js';
 import { ARENAS } from './arenas.js';
 import { TEAMS } from './football.js';
 import { MAPS } from './maps.js';
+import { mapOf, trialOf } from './lap.js';
 import { MODES, createCarousel, createDot, drawArena, drawLooks, drawRoad, drawSteps } from './menu.js';
 import { drawHelp } from './help.js';
 import { BUSY, dress, fill, icon, pic } from './icons.js';
@@ -54,9 +55,11 @@ async function boot() {
   // The map you race on and the arena you fight in, remembered too
   const remembered = (places, key) => (places.find(({ id }) => id === kept.get(key)) ?? places[0]).id;
   const where = { race: remembered(MAPS, MAP_KEY), fight: remembered(ARENAS, ARENA_KEY), arena: 'arena', football: 'pitch' };
+  where.trial = trialOf(where.race); // ghost mode and a race share the map you picked
 
   const poses = () => sim.racers.map((r) => sim.pose(r));
   const startAgain = () => {
+    if (sim.track && !sim.party) sim.setRecord(hud.lap(mapOf(sim.place)));
     sim.reset();
     prev = now = poses();
     left = after = 0;
@@ -177,15 +180,16 @@ async function boot() {
       return start();
     }
     if (!places[mode]) return pickCar();
-    $('tracks').hidden = mode !== 'race';
+    $('tracks').hidden = mode === 'fight';
     $('arenas').hidden = mode !== 'fight';
-    places[mode].set(where[mode]);
+    places[mode].set(mapOf(where[mode]));
     show('maps');
   };
   const choose = () => {
     const mode = modes.item.id, { id } = places[mode].item;
-    where[mode] = id;
-    kept.set(mode === 'race' ? MAP_KEY : ARENA_KEY, id);
+    if (mode === 'fight') where.fight = id;
+    else Object.assign(where, { race: id, trial: trialOf(id) });
+    kept.set(mode === 'fight' ? ARENA_KEY : MAP_KEY, id);
     pickCar();
   };
   const pickCar = () => {
@@ -197,19 +201,20 @@ async function boot() {
   const start = () => {
     if (party.guest) return;
     if (party.size || sharing()) {
-      goTo(sim.place, party.gather([myLook(), ...(sharing() ? [[second, second, 0]] : [])]));
+      goTo(mapOf(where[modes.item.id]), party.gather([myLook(), ...(sharing() ? [[second, second, 0]] : [])]));
       if (party.size) party.begin(sim);
       return show('driving');
     }
-    if (sim.party) goTo(sim.place);
+    if (sim.party) goTo(where[modes.item.id]);
     handOut();
     view.dress();
     show('driving');
   };
   const back = () => (party.guest ? leave() : show(state === 'cars' && places[modes.item.id] ? 'maps' : 'start'));
 
+  const placeOf = ({ id }) => (modes.item.id === 'trial' ? trialOf(id) : id);
   // Behind the carousels you see the place you are about to pick. Fade out, build it while nobody sees, and fade in.
-  const behind = () => (state === 'start' ? where[modes.item.id] : state === 'maps' ? row().item.id : sim.place);
+  const behind = () => (state === 'start' ? where[modes.item.id] : state === 'maps' ? placeOf(row().item) : sim.place);
   const showPlace = () => {
     const place = behind();
     $('view').classList.toggle('dim', sim.place !== place);
@@ -248,10 +253,11 @@ async function boot() {
     },
   });
 
-  const best = ({ id }) => hud.best(id), moving = { onMove: () => tellPhone(), onStop: showPlace };
+  const best = (item) => hud.best(placeOf(item)), moving = { onMove: () => tellPhone(), onStop: showPlace };
   const modes = createCarousel($('modes'), MODES, { ...moving, named: false, art: ({ art }) => art, note: ({ about }) => about, onPick: play });
+  const roads = createCarousel($('tracks'), MAPS, { ...moving, art: drawRoad, note: best, onPick: choose });
   const places = {
-    race: createCarousel($('tracks'), MAPS, { ...moving, art: drawRoad, note: best, onPick: choose }),
+    race: roads, trial: roads,
     fight: createCarousel($('arenas'), ARENAS, { ...moving, art: drawArena, note: best, onPick: choose }),
   };
   const garage = createCarousel($('garage'), CARS, {
@@ -363,6 +369,8 @@ async function boot() {
         const at = sim.racers.indexOf(racer);
         prev[at] = now[at]; // it jumped, so there is nothing in between
         view.moved(at);
+      } else if (kind === 'lap') {
+        if (event.saved) hud.keepLap(mapOf(sim.place), event.saved);
       } else if (kind === 'kick') {
         if (event.size > 12) view.spark(x, y, z);
       } else if (kind === 'goal') {

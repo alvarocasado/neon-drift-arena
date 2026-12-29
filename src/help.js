@@ -27,6 +27,7 @@ const POWER = [
 ];
 const WIN = [
   [pic('race', { color: CYAN }), pic('lap'), '×3', to, pic('trophy', { color: GOLD })],
+  [pic('ghost', { color: '#c9b8ff' }), pic('lap'), '×3', to, pic('clock'), pic('down', { color: CYAN }), to, pic('trophy', { color: GOLD })],
   [pic('fire', { color: HOT }), pic('clock'), '3:00', pic('knock'), to, pic('trophy', { color: GOLD })],
   [pic('football', { color: '#3dffa2' }), pic('clock'), '3:00', pic('goal', { color: TEAMS[1].color }), to, pic('trophy', { color: GOLD })],
   [pic('trophy', { color: GOLD }), to, pic('star', { color: GOLD }), to, pic('paint'), pic('trail')],

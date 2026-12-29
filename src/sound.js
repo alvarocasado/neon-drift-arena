@@ -91,6 +91,7 @@ export function createSound() {
   };
 
   const play = {
+    lap: (v, mine, { trial, saved }) => { if (trial) (saved ? [660, 880, 1320] : [660]).forEach((f, i) => tone(f, f + 2, 0.3, 0.28, 'triangle', i * 0.12)); },
     shot: (v) => tone(1500, 240, 0.13, 0.22 * v, 'square'),
     hit: (v) => { crash(0.45, 0.9 * v, 1800); tone(170, 45, 0.35, 0.7 * v); },
     ram: (v) => { crash(0.3, 0.7 * v, 1400); tone(120, 50, 0.25, 0.5 * v); },
