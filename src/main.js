@@ -19,7 +19,7 @@ import { calm, rainbow } from './paint.js';
 import { $, kept, tab } from './page.js';
 import { createParty } from './party.js';
 import { createPortal } from './portal.js';
-import { COLORS, PAINTS, TRAILS, createRewards } from './rewards.js';
+import { BONUS, COLORS, PAINTS, TRAILS, createRewards } from './rewards.js';
 import { createSound } from './sound.js';
 import { CARS, lineup } from './vehicles.js';
 
@@ -37,6 +37,7 @@ async function boot() {
   let sim, prev, now, left = 0, last = 0, quiet = 0, after = 0;
   // start, then maps for a race or a fight, then cars, then driving. Also paused, finished and pairing.
   let state = 'start';
+  let goal = null; // the map of the day when this game began, so midnight doesn't take it away
   let used = 0; // when the state last changed or the phone last pressed something
 
   // Your vehicle, remembered on this device. The others get different ones.
@@ -62,6 +63,7 @@ async function boot() {
   const poses = () => sim.racers.map((r) => sim.pose(r));
   const startAgain = () => {
     if (sim.track && !sim.party) sim.setRecord(hud.lap(mapOf(sim.place)));
+    goal = rewards.goal();
     sim.reset();
     prev = now = poses();
     left = after = 0;
@@ -241,7 +243,7 @@ async function boot() {
   // Friends. On the device that invites, the game goes on as always and everyone else follows it.
   // A friend's device goes from picking a car to driving when the game starts, and back.
   const party = createParty({
-    onFriends() { fill($('friends'), pic('friends'), party.size > 0 && `+${party.size}`); },
+    onFriends() { fill($('friends'), pic('friends'), party.size > 0 && `+${party.size}`); roads.write(); },
     onStatus(how) {
       const signs = { connecting: BUSY, looking: [BUSY, pic('lost')], offline: pic('lost'), full: [pic('friends'), pic('close')], reload: [pic('screen'), pic('again'), pic('screen')], waiting: pic('wait') };
       fill($('drive'), signs[how]);
@@ -257,9 +259,11 @@ async function boot() {
     },
   });
 
+  // The star on the map of the day. Not where a game brings no stars: in ghost mode, with friends or with a second player.
+  const daily = ({ id }) => modes.item.id === 'race' && !party.size && !sharing() && rewards.goal()?.map === id && [pic('star'), `+${BONUS}`];
   const best = (item) => hud.best(placeOf(item)), moving = { onMove: () => tellPhone(), onStop: showPlace };
   const modes = createCarousel($('modes'), MODES, { ...moving, named: false, art: ({ art }) => art, note: ({ about }) => about, onPick: play });
-  const roads = createCarousel($('tracks'), MAPS, { ...moving, art: drawRoad, note: best, onPick: choose });
+  const roads = createCarousel($('tracks'), MAPS, { ...moving, art: drawRoad, note: best, badge: daily, onPick: choose });
   const places = {
     race: roads, trial: roads,
     fight: createCarousel($('arenas'), ARENAS, { ...moving, art: drawArena, note: best, onPick: choose }),
@@ -292,6 +296,7 @@ async function boot() {
       if (!on) pause(); // the phone went away mid-race
       if (!on && inMenu()) remote.close();
       showPhones();
+      roads.write();
       if (on && state === 'pairing') show('start'); else tellPhone();
       if (state === 'driving') input.show(true);
     },
@@ -337,7 +342,7 @@ async function boot() {
     if (portal.on && e.code.startsWith('Arrow')) e.preventDefault(); // or the page around the game scrolls
   });
   // Switching app, locking the phone or taking a call pauses the game.
-  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); else roads.write(); }); // it may be another day
 
   // Awake while driving or pairing. With a phone connected, also through the menus, for ten minutes.
   keepAwake(() => state === 'driving' || state === 'pairing' || ((remote.count || party.guest || party.size) && performance.now() - used < 6e5));
@@ -433,7 +438,7 @@ async function boot() {
     if (state === 'driving' && done() && (after += dt) > 1.2) {
       hud.save(sim);
       hud.results(sim);
-      const got = hud.stars(sim, rewards, (prize) => {
+      const got = hud.stars(sim, rewards, goal, (prize) => {
         const { kind } = prize, i = (kind === 'paint' ? PAINTS : TRAILS).findIndex(({ id }) => id === prize.id), dot = createDot(prize, rewards.open(kind, i), () => {
           if (!rewards.pick(kind, i)) return;
           dot.classList.add('on');

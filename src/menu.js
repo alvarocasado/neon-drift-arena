@@ -40,9 +40,9 @@ export const drawArena = ({ id }) => field(arenaOf(id));
 
 // A carousel: swipe it, tap a card at the side, or call step. The card in the middle is the one you pick.
 // box: the element to fill. items: things with an id and a name. art gives an item's picture as HTML, and note what is
-// below its name, for fill in icons.js. Without named, only a screen reader hears the name. onMove is called when another card comes to the middle, onStop when the row has come to rest,
+// below its name, for fill in icons.js. badge is the same for the corner of the card. Without named, only a screen reader hears the name. onMove is called when another card comes to the middle, onStop when the row has come to rest,
 // and onPick when you tap the card in the middle.
-export function createCarousel(box, items, { art, named = true, note = () => '', onMove, onStop, onPick }) {
+export function createCarousel(box, items, { art, named = true, note = () => '', badge = () => '', onMove, onStop, onPick }) {
   const make = (tag, more) => Object.assign(document.createElement(tag), more);
   const row = make('div', { className: 'cards' }), dots = make('div', { className: 'dots' });
   const arrow = (name, by, label) => {
@@ -52,13 +52,13 @@ export function createCarousel(box, items, { art, named = true, note = () => '',
   };
   let at = 0, goal = -1; // the card in the middle, and the one it is on its way to
   const cards = items.map((item, i) => {
-    const button = make('button', { type: 'button', tabIndex: -1, innerHTML: art(item) }), line = make('span');
+    const button = make('button', { type: 'button', tabIndex: -1, innerHTML: art(item) }), line = make('span'), corner = make('span', { className: 'badge' });
     button.setAttribute('aria-label', item.name);
     if (named) button.append(make('b', { textContent: item.name }));
-    button.append(line);
+    button.append(line, corner);
     button.onclick = () => (i === at ? onPick() : slide(i));
     dots.append(make('i'));
-    return { button, line };
+    return { button, line, corner };
   });
   row.append(...cards.map(({ button }) => button));
   box.append(row, dots, arrow('back', -1, 'Previous'), arrow('next', 1, 'Next'));
@@ -96,8 +96,10 @@ export function createCarousel(box, items, { art, named = true, note = () => '',
   return {
     step,
     get item() { return items[at]; },
+    // Writes the notes and badges again
+    write() { items.forEach((item, i) => { fill(cards[i].line, note(item)); fill(cards[i].corner, badge(item)); }); },
     // Puts this item in the middle, and writes the notes again.
-    set(id) { items.forEach((item, i) => { fill(cards[i].line, note(item)); if (item.id === id) mark(i); }); },
+    set(id) { this.write(); items.forEach((item, i) => { if (item.id === id) mark(i); }); },
   };
 }
 

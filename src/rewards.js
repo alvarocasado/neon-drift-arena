@@ -1,8 +1,9 @@
 // Stars for a good result, and what they unlock: colours for the car and light trails behind it. They change the look, never the driving.
+import { MAPS } from './maps.js';
 import { kept } from './page.js';
 import { CARS } from './vehicles.js';
 
-const STARS_KEY = 'neon-drift-stars', PAINT_KEY = 'neon-drift-paint', TRAIL_KEY = 'neon-drift-trail';
+const STARS_KEY = 'neon-drift-stars', PAINT_KEY = 'neon-drift-paint', TRAIL_KEY = 'neon-drift-trail', DAILY_KEY = 'neon-drift-daily';
 
 // stars: how many you need in all. The first of each is what everyone starts with: the vehicle's own colour and red lights.
 export const PAINTS = [
@@ -35,6 +36,14 @@ export const PRIZES = [...PAINTS.map((item) => ({ ...item, kind: 'paint' })), ..
 // Three for the winner, then two and one. In football there are only two places.
 export const starsFor = (place, football = false) => (football ? [3, 1] : [3, 2, 1])[place] ?? 0;
 
+// Every day another race map has a star on its card. The first win there that day brings this many stars more.
+export const BONUS = 3;
+// The day where the player is, as a number that goes up by one at midnight, and the map of that day
+export function goalOf(now) {
+  const day = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 864e5;
+  return { day, map: MAPS[day % MAPS.length].id };
+}
+
 export const openedBy = (before, now) => PRIZES.filter(({ stars }) => stars > before && stars <= now);
 // The next prize, and how far you are on the way to it from the one before
 export function ahead(now) {
@@ -47,6 +56,7 @@ export function ahead(now) {
 const LIST = { paint: PAINTS, trail: TRAILS }, KEYS = { paint: PAINT_KEY, trail: TRAIL_KEY };
 export function createRewards() {
   let stars = Math.max(0, Math.floor(Number(kept.get(STARS_KEY))) || 0);
+  let reached = Number(kept.get(DAILY_KEY)); // the last day whose goal you won
   const open = (kind, i) => LIST[kind][i]?.stars <= stars;
   // Which of each you have on, as numbers in the lists
   const on = Object.fromEntries(Object.keys(LIST).map((kind) => {
@@ -70,6 +80,18 @@ export function createRewards() {
       let i = on[kind];
       do i = (i + 1) % length; while (!open(kind, i));
       this.pick(kind, i);
+    },
+    // The goal of today, or null once you have won it
+    goal(now = new Date()) {
+      const goal = goalOf(now);
+      return goal.day === reached ? null : goal;
+    },
+    // The stars a goal brings when you win there, once
+    reach(goal) {
+      if (!goal || goal.day === reached) return 0;
+      reached = goal.day;
+      kept.set(DAILY_KEY, String(reached));
+      return BONUS;
     },
     earn(more) {
       const before = stars;
