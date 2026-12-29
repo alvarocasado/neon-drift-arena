@@ -27,9 +27,7 @@ export function portalPage(page) {
   // An ad blocker may stop the SDK. That must not stop the game.
   swap('if (!window.game) window.startFailed', "if (!window.game && !String(event.target.src || event.filename).startsWith('https://sdk.crazygames.com/')) window.startFailed");
   swap('<link rel="stylesheet" href="style.css">', `<script src="${SDK}"></script>\n<link rel="stylesheet" href="style.css">`);
-  cut(/ *<p>Press Play with friends[^\n]*\n/);
-  swap('<button id="friends" type="button">', '<button id="friends" type="button" hidden>');
-  swap('Esc pauses', 'P pauses'); // Esc also leaves their full screen
+  swap('<button id="friends" type="button"', '<button id="friends" hidden type="button"');
   return page;
 }
 

@@ -10,7 +10,11 @@ In the arena everyone fights everyone for three minutes. Shots, missiles and ram
 
 Football is two against two in the stadium: you and a computer team mate against two computer drivers. Push the ball into the pink goal with your car, or fire at it. There are no power-ups. The most goals in three minutes wins, and after a draw the next goal does.
 
-The start screen has Race, Arena, Football and Free drive. A race then asks for a map, a fight for an arena, and all four ask for a car. The maps are City Loop and three along Miami Beach at night. Ocean Sprint is fast, Palm Twist is full of bends, and Sunset Bridge crosses over itself. The game keeps your best times for each.
+The game speaks in pictures, so it needs no translation: only the names of places, cars and drivers are words. The question mark on the start screen shows how to play. The start screen has Race, Arena, Football and Free drive. A race then asks for a map, a fight for an arena, and all four ask for a car. The maps are City Loop, three along Miami Beach at night, and a glowing swamp. Ocean Sprint is fast, Palm Twist is full of bends, Sunset Bridge crosses over itself, and Glow Glades has long bends to slide through. The game keeps your best times for each.
+
+## Stars
+
+A race or a fight gives three stars for the first place, two for the second and one for the third. A football match gives three for a win and one for a defeat. Stars unlock five colours for the car and five light trails, which you pick under the cars. They only change the look. In football your car has the colour of your team. Free drive and games with friends give no stars, but friends do see your colour and trail.
 
 ## Controls
 
@@ -21,7 +25,7 @@ The start screen has Race, Arena, Football and Free drive. A race then asks for 
 | Brake, then reverse | Brake button | Down arrow or S |
 | Fire | Fire button | Space |
 | Boost | Boost button | Shift |
-| Use a power-up | The button with its name | E or Enter |
+| Use a power-up | The button with its picture | E or Enter |
 | Change view | Button at the top | C |
 | Pause | Button at the top | Esc or P |
 | Restart, or exit to the start screen | In the pause menu | R restarts |
@@ -38,11 +42,11 @@ Drive over a glowing sign to pick up a power-up. You hold one at a time.
 
 ## Play with friends
 
-Press **Play with friends** and let up to three friends scan the QR code, or send them the link. They pick a car on their own phone, tablet or laptop, and drive in whatever you start: a race, a fight, football or free drive. In football the first friend is on your team. Computer drivers take the empty places, and take over for a friend who leaves. Your device runs the game, so keep it open. Everyone needs internet, and some strict networks block the connection between devices. Games with friends don't count for your best times or for how good the drivers are.
+Press the button with **two people** and let up to three friends scan the QR code, or send them the link. They pick a car on their own phone, tablet or laptop, and drive in whatever you start: a race, a fight, football or free drive. In football the first friend is on your team. Computer drivers take the empty places, and take over for a friend who leaves. Your device runs the game, so keep it open. Everyone needs internet, and some strict networks block the connection between devices. Games with friends don't count for your best times or for how good the drivers are.
 
 ## Use a phone as the joystick
 
-Open the game on a tablet or laptop, press **Use phone as joystick** and scan the QR code with the phone. Two players can share the big screen: the second phone scans the same code, and the screen is split. The first phone works the menus, and each player picks a car on their own phone. A computer driver takes over while a phone is away. All devices need internet to find each other, and it works best with both on the same wifi. The keyboard keeps working.
+Open the game on a tablet or laptop, press the button with the **gamepad** and scan the QR code with the phone. Two players can share the big screen: the second phone scans the same code, and the screen is split. The first phone works the menus, colours and trails, and each player picks a car on their own phone. A computer driver takes over while a phone is away. All devices need internet to find each other, and it works best with both on the same wifi. The keyboard keeps working.
 
 ## Install it
 
@@ -70,7 +74,7 @@ The game was called Neon Drift Arena until December 2026. Its address, the saved
 - `src/football.js`: the pitch, the ball and the rules of car football. The numbers to tune are at the top.
 - `src/kicker.js`: the computer drivers in football, your team mate among them. How you did in earlier matches sets how good they are.
 - `src/ball.js`: how the ball, the goals and the arrow look
-- `src/maps.js`: the four maps. Each is a list of points the road runs through, with its pick-up spots, look and lap times.
+- `src/maps.js`: the five maps. Each is a list of points the road runs through, with its pick-up spots, look and lap times.
 - `src/track.js`: turns a map into a road with walls, and tells where on it a car is. A bridge is only drawn high: the cars drive on flat ground, and those on it and under it can't touch.
 - `src/driver.js`: the computer drivers in a race. They follow a level set by your last five races, the newest counting most (your first race adjusts lap by lap). If a map or the car changes, measure the map's `laps` again (see below).
 - `src/weapons.js`: the gun and the boost. The numbers to tune are at the top.
@@ -85,8 +89,11 @@ The game was called Neon Drift Arena until December 2026. Its address, the saved
 - Anyone can send a link with a code in it, so nothing that arrives from another device is trusted: `readRound` and `readGame` in `src/net.js` check what a friend's device is told, `readInput` what it sends. A new field in a message needs a check there too.
 - The first lines of both pages list where scripts and connections may come from (a content security policy). After changing the script inside `index.html`, run the tests: they give the new `sha256` to put there.
 - `src/hud.js`: what you see while driving, the results and your best scores
-- `src/menu.js`: the carousels in the menu and what is drawn on their cards. The steps of the menu are in `src/main.js`.
-- `src/view.js`: puts the picture together, and both cameras. `src/scenery.js` has the roads, the bridge and the city, `src/beach.js` Miami Beach at night with its made-up hotels, `src/effects.js` what comes and goes (shots, trails, smoke, power-ups), and `src/paint.js` the colours and glowing materials they share.
+- `src/icons.js`: every picture in the menus and while driving. `fill` puts pictures and texts in an element, and `data-icon` in the pages does the same for one picture. Give a button without a text an `aria-label`, which screen readers say.
+- `src/rewards.js`: the stars, and the colours and trails they unlock. To add one, add it to `PAINTS` or `TRAILS` with the stars it takes.
+- `src/help.js`: how to play, in pictures
+- `src/menu.js`: the carousels in the menu, what is drawn on their cards, and the colours and trails. The steps of the menu are in `src/main.js`.
+- `src/view.js`: puts the picture together, and both cameras. `src/scenery.js` has the roads, the bridge and the city, `src/beach.js` Miami Beach at night with its made-up hotels, `src/glades.js` the glowing swamp, `src/effects.js` what comes and goes (shots, trails, smoke, power-ups), and `src/paint.js` the colours and glowing materials they share.
 - `src/math.js`, `src/page.js`: small helpers
 - `src/input.js`: touch and keyboard
 - `src/remote.js` and `joystick/`: the game's end and the phones' end of the joystick. `MOST` in `src/remote.js` is how many phones can play. `src/link.js` is what they share, and `src/screen.js` checks what a phone is told to show.

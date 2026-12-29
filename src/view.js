@@ -5,7 +5,7 @@ import { CAR } from './car.js';
 import { buildCar, reflections } from './cars.js';
 import { buildHealth, buildMarks, buildPowerups, buildShots, buildSmoke, buildTrails } from './effects.js';
 import { turnTo } from './math.js';
-import { NIGHT, calm, discard } from './paint.js';
+import { NIGHT, calm, discard, rainbow } from './paint.js';
 import { buildPlace, buildThings } from './scenery.js';
 
 const mix = (a, b, t) => a + (b - a) * t;
@@ -172,12 +172,13 @@ export function createView(canvas) {
     show(on) { parade = on; if (!on) eyes[0].camera.clearViewOffset(); },
 
     // Draw one vehicle by itself, turned this far, on a canvas in the page.
-    portrait(paper, vehicle, turn) {
+    portrait(paper, vehicle, turn, color) {
       const w = paper.clientWidth, h = paper.clientHeight;
       if (!w || h > down || w > across) return;
       const W = Math.round(w * ratio), H = Math.round(h * ratio);
       if (paper.width !== W || paper.height !== H) { paper.width = W; paper.height = H; }
-      const { car } = (showroom[vehicle] ??= buildCar(vehicle, reflect));
+      const { car, paint } = (showroom[vehicle] ??= buildCar(vehicle, reflect));
+      paint(color);
       car.rotation.y = turn;
       studio.add(car);
       lens.aspect = w / h;
@@ -225,6 +226,7 @@ export function createView(canvas) {
       models.forEach((model, n) => moveCar(model, sim.racers[n].car, poses[n], n, n >= sim.players.length ? sim.racers[n].car.pull < -3 : braking[n], dt));
       models.forEach(({ flames, bubble, car: body }, n) => {
         const { gear, out } = sim.racers[n];
+        if (sim.racers[n].rainbow) models[n].paint(sim.racers[n].color = rainbow(performance.now() / 5000));
         flames.visible = gear.boosting || gear.nitro > 0;
         const size = gear.nitro ? 1.2 : 1;
         if (flames.visible) flames.scale.set(size, size, size * (0.75 + Math.random() * 0.5));

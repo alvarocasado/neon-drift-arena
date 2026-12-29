@@ -1,5 +1,6 @@
 // The game's end of the phone joysticks: shows a QR code, then listens to the phones. Every phone is one player.
 import { ROOM, CODE, drawQr, loadScript, newCode, peerOptions, testPort } from './link.js';
+import { BUSY, fill, pic, slots } from './icons.js';
 import { clamp } from './math.js';
 import { $, tab } from './page.js';
 
@@ -16,17 +17,17 @@ export function createRemote({ onPress, onChange }) {
   const { players } = remote;
   let peer = null, code = '';
 
-  const say = (text) => { $('link').textContent = text; };
+  const say = (...parts) => fill($('link'), ...parts);
   const send = (p, message) => { if (p.line?.open) p.line.send(message); };
   const calm = (p) => Object.assign(p, { steer: 0, brake: false, boost: false, fire: false, use: false });
   const connected = () => {
     const { count } = remote, slow = Math.max(...players.map((p) => (p.on ? p.delay ?? 0 : 0)));
-    return `${count === 1 ? 'Phone connected' : `${count} phones connected`}.${slow ? ` Delay about ${slow} ms.` : ''}${count < remote.most ? ' A friend can scan this too, to play on this screen.' : ''}`;
+    return [slots('phone', count, remote.most), slow > 0 && `${slow} ms`]; // the empty one is for a friend who plays on this screen too
   };
 
   function show(n, screen) { const p = players[n]; p.screen = screen; calm(p); send(p, { screen }); }
 
-  // Which power-up the car holds, for the label on the phone's button.
+  // Which power-up the car holds, for the picture on the phone's button.
   function hold(n, name) { const p = players[n]; if (name !== p.held) { p.held = name; send(p, { held: name }); } }
 
   // When the first player's phone is gone for good, the second one becomes the first.
@@ -41,11 +42,11 @@ export function createRemote({ onPress, onChange }) {
   async function open() {
     if (remote.count) say(connected());
     if (peer && !peer.destroyed) { if (peer.disconnected) peer.reconnect(); return; }
-    say('Getting a code');
+    say(BUSY);
     try {
       await Promise.all([loadScript('vendor/peerjs.min.js'), loadScript('vendor/qrcode.js')]);
       meet();
-    } catch { say('Connect to the internet to use a phone as the joystick, then try again.'); }
+    } catch { say(pic('lost')); }
   }
 
   function meet() {
@@ -58,8 +59,8 @@ export function createRemote({ onPress, onChange }) {
       link.searchParams.set('s', code);
       if (testPort) link.searchParams.set('ps', testPort);
       drawQr($('qr'), link.href);
-      $('typed').replaceChildren(`Or open ${page.host}${page.pathname} and type `, Object.assign(document.createElement('b'), { textContent: code }));
-      if (!remote.count) say('Waiting for your phone');
+      fill($('typed'), pic('web'), `${page.host}${page.pathname}`, { b: code });
+      if (!remote.count) say(BUSY, slots('phone', 0, remote.most));
     });
     p.on('connection', (c) => {
       c.on('data', (m) => listen(c, m));
@@ -73,7 +74,7 @@ export function createRemote({ onPress, onChange }) {
         code = '';
         tab.remove(CODE_KEY);
         meet();
-      } else if (!remote.count) say('No connection yet. Check the internet. Still trying.');
+      } else if (!remote.count) say(BUSY, pic('lost'));
     });
   }
 
@@ -125,7 +126,7 @@ export function createRemote({ onPress, onChange }) {
     if (!p.on) return;
     p.on = false;
     calm(p);
-    say(remote.count ? connected() : 'Phone disconnected. Scan again, or wait for it to come back.');
+    say(remote.count ? connected() : [pic('lost'), slots('phone', 0, remote.most)]);
     onChange(players.indexOf(p), false);
   }
 

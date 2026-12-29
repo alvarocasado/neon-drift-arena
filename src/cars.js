@@ -153,14 +153,23 @@ function buildBody(id, reflect, color) {
   const car = VEHICLES[id], shape = shapesOf(id), neon = new THREE.Color(color), shell = new THREE.Group();
   const solid = (color, roughness, metalness, shine) => new THREE.MeshStandardMaterial({ color, roughness, metalness, envMap: reflect, envMapIntensity: shine });
   const bright = (color) => new THREE.MeshBasicMaterial({ color, toneMapped: false });
-  const edges = bright(neon.clone().lerp(new THREE.Color('#ffffff'), 0.14)), stop = bright('#d8102f'), dark = solid('#0b0e14', 0.55, 0.3, 0.8);
+  const edges = bright(neon), stop = bright('#d8102f'), dark = solid('#0b0e14', 0.55, 0.3, 0.8);
+  const metal = solid('#1b2230', 0.34, 0.65, 1.3), haze = hazeOn(neon), white = new THREE.Color('#ffffff');
   const add = (to, geometry, material) => to.add(new THREE.Mesh(geometry, material));
-  add(shell, shape.body, solid(new THREE.Color('#1b2230').lerp(neon, 0.1), 0.34, 0.65, 1.3));
+  add(shell, shape.body, metal);
   add(shell, shape.glass, solid('#05070b', 0.06, 0.9, 1.5));
   add(shell, shape.core, edges);
-  add(shell, shape.haze, hazeOn(neon));
+  add(shell, shape.haze, haze);
   add(shell, shape.front, bright('#f2f8ff'));
   add(shell, shape.back, stop);
+
+  // Give it another colour. The haze shares neon itself.
+  const paint = (color) => {
+    neon.set(color);
+    metal.color.set('#1b2230').lerp(neon, 0.1);
+    edges.color.copy(neon).lerp(white, 0.14);
+  };
+  paint(color);
 
   const { x, z, r } = car.wheels;
   const wheels = z.flatMap((along) => [[x, along], [-x, along]]).map(([side, along]) => {
@@ -172,7 +181,7 @@ function buildBody(id, reflect, color) {
     return { w, roll, front: along === z[0] };
   });
   return {
-    shell, wheels, radius: r,
+    shell, wheels, paint, radius: r,
     brake: (on) => stop.color.set(on ? '#ff8a9c' : '#d8102f'),
     lamps: { front: car.front.z, back: car.back.z, y: car.front.y, x: car.front.x },
     tail: { y: car.back.y, x: car.back.x },
@@ -183,7 +192,7 @@ function buildBody(id, reflect, color) {
 export function buildCar(id, reflect, color = VEHICLES[id].color) {
   const car = new THREE.Group();
   car.rotation.order = 'YXZ'; // turn first, then tip up or down a ramp
-  const neon = color, { shell, wheels, brake, radius, lamps, tail } = buildBody(id, reflect, neon);
+  const { shell, wheels, brake, paint, radius, lamps, tail } = buildBody(id, reflect, color);
   car.add(shell, ...wheels.map(({ w }) => w));
 
   const pool = (w, l, material, z, y = 0.04) => {
@@ -191,7 +200,7 @@ export function buildCar(id, reflect, color = VEHICLES[id].color) {
     car.add(mesh);
     return mesh;
   };
-  pool(4.8, 7.4, light(neon, 0.75, { map: dot }), 0); // neon under the car
+  const under = pool(4.8, 7.4, light(color, 0.75, { map: dot }), 0).material; // neon under the car
   // and the car's own shadow on top of that, so it stands on the road
   pool(3, 6, new THREE.MeshBasicMaterial({ map: dot, color: '#000000', transparent: true, opacity: 0.95, depthWrite: false }), 0, 0.05).renderOrder = 1;
   pool(5.5, 13, light('#cfe6ff', 0.2, { map: dot }), lamps.front + 5.4); // headlights on the road
@@ -228,6 +237,7 @@ export function buildCar(id, reflect, color = VEHICLES[id].color) {
 
   return {
     car, shell, wheels, radius, lamps, tail, flames, bubble,
+    paint(next) { paint(next); under.color.set(next); },
     brake(on) {
       brake(on);
       for (const glow of stop) glow.opacity = on ? 1 : 0.45;

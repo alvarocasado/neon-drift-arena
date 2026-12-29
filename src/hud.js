@@ -1,12 +1,16 @@
 // Text and map on top of the race. Nothing here changes the game.
 import { LAPS } from './sim.js';
 import { FIGHT } from './fight.js';
-import { MATCH } from './football.js';
+import { MATCH, TEAMS } from './football.js';
 import { ITEMS } from './powerups.js';
+import { fill, icon, pic } from './icons.js';
 import { $, kept } from './page.js';
+import { ahead, starsFor } from './rewards.js';
 
-const PLACES = ['1st', '2nd', '3rd', '4th'];
-const count = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`;
+const HOT = '#ff3d7f', CYAN = '#28f0e0', GOLD = '#ffd35a';
+const MEDALS = [GOLD, '#cfe0ee', '#e0955a', '#8a97a8']; // the colours of the first to the fourth place
+// A racer as a sign: you, or a name in the colour of the car
+const sign = (r, sim) => (r === sim.racers[0] && sim.players.length < 2 ? pic('you', { color: r.color }) : r.name);
 const time = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
 
 const KEY = 'neon-drift-best';
@@ -19,55 +23,60 @@ const best = () => {
   } catch { return { maps: {} }; }
 };
 
-// The names of a team, as a player on this screen reads them
-const pair = (sim, team) => sim.racers.filter((r) => r.team === team).map((r) => r.name).join(' and ');
+// The two in a team, as a player on this screen reads them
+const pair = (sim, team) => sim.racers.filter((r) => r.team === team).flatMap((r, i) => [i > 0 && '+', sign(r, sim)]);
 
 // What one player sees about their own car: speed, boost, health, place and messages.
 function createPanel(box) {
   const shown = {}, one = (name) => box.querySelector(`.${name}`);
   const write = (name, text) => { if (shown[name] !== text) one(name).textContent = shown[name] = text; };
+  const say = (name, ...parts) => fill(one(name), ...parts);
+  // A place among all, such as 2/4
+  const rank = (sim, you) => say('place', { b: sim.order().indexOf(you) + 1 }, `/${sim.racers.length}`);
 
-  // What to say in the middle about things happening to you.
-  const trouble = (sim, you) => ( you.gear.jam ? 'Scrambled' : sim.missiles.some((m) => m.by !== you && m.aim === you.car.body) ? 'Missile behind you' : '');
+  // What to show in the middle about things happening to you.
+  const trouble = (sim, you) => (you.gear.jam ? pic('emp') : sim.missiles.some((m) => m.by !== you && m.aim === you.car.body) ? [pic('danger'), pic('missile')] : '');
+  const last = (left) => (left < 10 ? [pic('clock'), Math.ceil(left)] : '');
 
   // Who you knocked out last, and how long that stays on the screen
-  let cheer = { text: '', from: 0 };
+  let cheer = { who: null, from: 0 };
   const drawFight = (sim, you) => {
     const { clock } = sim, left = sim.fight.left(clock);
     const cheering = !sim.fight.over && clock > 1 && clock >= cheer.from && clock < cheer.from + 1.8;
-    write('place', PLACES[sim.order().indexOf(you)]);
-    write('lap', count(you.score, 'knockout'));
-    write('clock', time(clock < 0 ? FIGHT.lasts : left));
+    rank(sim, you);
+    say('lap', pic('knock'), you.score);
+    say('clock', pic('clock'), time(clock < 0 ? FIGHT.lasts : left));
     one('health').firstElementChild.style.transform = `scaleX(${(you.health / FIGHT.health).toFixed(3)})`;
     one('health').classList.toggle('low', you.health <= 35);
-    write('call', clock < 0 ? String(Math.ceil(-clock)) : clock < 1 ? 'Go' : sim.fight.over ? 'Time'
-      : you.out ? `Knocked out. Back in ${Math.ceil(you.out)}` : cheering ? cheer.text : trouble(sim, you) || (left < 10 ? `${Math.ceil(left)} s left` : ''));
+    say('call', clock < 0 ? Math.ceil(-clock) : clock < 1 ? 'GO' : sim.fight.over ? pic('race')
+      : you.out ? [pic('out'), Math.ceil(you.out)] : cheering ? [pic('knock', { color: cheer.who.color }), cheer.who.name] : trouble(sim, you) || last(left));
     one('call').classList.toggle('small', clock >= 1 && !sim.fight.over);
     one('call').classList.toggle('good', !you.out && cheering);
   };
 
+  const golden = [pic('football'), pic('next'), pic('trophy')]; // the next goal wins
   const drawMatch = (sim, you) => {
     const { match, clock } = sim, yours = match.score[you.team], theirs = match.score[1 - you.team], { scorer } = match, left = match.left(clock);
-    const goal = match.own ? 'Own goal' : scorer === you ? 'You scored!' : `${scorer?.name} scored`, good = match.cheer > 0 && match.last === you.team;
-    write('place', `${yours} : ${theirs}`);
-    write('lap', pair(sim, you.team));
-    write('clock', match.extra ? 'Next goal wins' : time(clock < 0 ? MATCH.lasts : left));
-    write('call', clock < 0 ? String(Math.ceil(-clock)) : match.over ? 'Time' : match.cheer > 0 ? goal : match.ready > 0 ? 'Ready' : clock < 1 ? 'Go'
-      : clock < 4 ? `Shoot at the ${you.team ? 'cyan' : 'pink'} goal` : match.extra && clock < MATCH.lasts + 3 ? 'Next goal wins' : trouble(sim, you) || (left < 10 && !match.extra ? `${Math.ceil(left)} s left` : ''));
+    const goal = [pic('football'), scorer && !match.own && sign(scorer, sim)], good = match.cheer > 0 && match.last === you.team;
+    say('place', { b: `${yours} : ${theirs}` });
+    say('lap', pair(sim, you.team));
+    say('clock', match.extra ? golden : [pic('clock'), time(clock < 0 ? MATCH.lasts : left)]);
+    say('call', clock < 0 ? Math.ceil(-clock) : match.over ? pic('race') : match.cheer > 0 ? goal : match.ready > 0 ? '' : clock < 1 ? 'GO'
+      : clock < 4 ? [pic('football'), pic('next'), pic('goal', { color: TEAMS[1 - you.team].color })] : match.extra && clock < MATCH.lasts + 3 ? golden : trouble(sim, you) || (!match.extra && last(left)));
     one('call').classList.toggle('small', clock >= 1 && !match.over);
     one('call').classList.toggle('good', good || clock < 4);
   };
 
   return {
     box,
-    write,
-    cheer(text, clock) { cheer = { text, from: clock }; },
+    say,
+    cheer(who, clock) { cheer = { who, from: clock }; },
     enter(sim, you) {
       one('race').hidden = !sim.track && !sim.fight && !sim.match;
       one('health').hidden = !sim.fight;
       write('who', sim.players.length > 1 ? you.name : '');
       one('who').style.color = you.color;
-      write('call', '');
+      say('call');
       one('call').classList.remove('good');
       cheer.from = -9;
     },
@@ -79,14 +88,14 @@ function createPanel(box) {
       if (sim.fight) return drawFight(sim, you);
       if (sim.match) return drawMatch(sim, you);
       if (!sim.track) {
-        write('call', trouble(sim, you));
+        say('call', trouble(sim, you));
         return one('call').classList.add('small');
       }
-      write('place', PLACES[sim.order().indexOf(you)]);
-      write('lap', `Lap ${sim.lap(you)} of ${LAPS}`);
-      write('clock', time(you.finish || Math.max(0, clock)));
-      const last = you.laps === LAPS - 1 && clock - you.lapStart < 2, done = you.finish && sim.players.length > 1;
-      write('call', clock < 0 ? String(Math.ceil(-clock)) : clock < 1 ? 'Go' : done ? `You came ${PLACES[sim.order().indexOf(you)]}` : you.wrongWay > 1 ? 'Wrong way' : trouble(sim, you) || (last ? 'Last lap' : ''));
+      rank(sim, you);
+      say('lap', pic('lap'), `${sim.lap(you)}/${LAPS}`);
+      say('clock', pic('clock'), time(you.finish || Math.max(0, clock)));
+      const final = you.laps === LAPS - 1 && clock - you.lapStart < 2, done = you.finish && sim.players.length > 1;
+      say('call', clock < 0 ? Math.ceil(-clock) : clock < 1 ? 'GO' : done ? [pic('race'), sim.order().indexOf(you) + 1] : you.wrongWay > 1 ? pic('turn') : trouble(sim, you) || (final && [pic('race'), `${LAPS}/${LAPS}`]));
       one('call').classList.toggle('small', clock >= 1);
       one('call').classList.toggle('good', Boolean(done));
     },
@@ -157,37 +166,41 @@ export function createHud() {
     }
   };
 
-  const sayNext = (change, least, better) => write('next', change > least ? `The drivers will be ${better} next time.` : change < -least ? 'The drivers will take it a little easier next time.' : '');
+  // The drivers will be better or go a little easier next time.
+  const sayNext = (change, least) => fill($('next'), Math.abs(change) > least && [pic('robot'), change > 0 ? pic('up', { color: HOT }) : pic('down', { color: CYAN })]);
+  const record = (...parts) => fill($('record'), ...parts);
   // Your most knockouts in an arena. Before there were more, those in the first one stood on their own.
   const bestFight = ({ places, most = 0 } = {}, place) => places?.[place] ?? (place === 'yard' ? most : 0);
   const saveFight = (sim) => {
     const { score, falls } = sim.racers[0], all = best(), mine = all.arena ?? {}, most = bestFight(mine, sim.place);
-    write('record', `You were knocked out ${falls === 1 ? 'once' : falls === 2 ? 'twice' : `${falls} times`}${most && score > most ? '. Your most knockouts yet' : ''}`);
-    sayNext(sim.skill - sim.skillBefore, 0.001, 'tougher');
+    record(pic('knock'), score, pic('out'), falls, most > 0 && score > most && pic('trophy', { color: GOLD }));
+    sayNext(sim.skill - sim.skillBefore, 0.001);
     kept.set(KEY, JSON.stringify({ ...all, arena: { skill: sim.skill, places: { ...mine.places, yard: bestFight(mine, 'yard'), [sim.place]: Math.max(most, score) } } }));
   };
 
   const saveMatch = (sim) => {
     const all = best(), { played = 0, won = 0 } = all.football ?? {}, [yours, theirs] = sim.match.score, { goals } = sim.racers[0];
-    write('record', goals ? `You scored ${goals === 1 ? 'once' : goals === 2 ? 'twice' : `${goals} times`}` : 'You scored no goals this time');
-    sayNext(sim.skill - sim.skillBefore, 0.001, 'tougher');
+    record(pic('you'), pic('football'), goals);
+    sayNext(sim.skill - sim.skillBefore, 0.001);
     kept.set(KEY, JSON.stringify({ ...all, football: { skill: sim.skill, played: played + 1, won: won + (yours > theirs ? 1 : 0) } }));
   };
 
-  return {
+  const hud = {
+    place: '', // where you came, for the phone
+
     // n: which of the players on this screen
-    knockedOut(racer, sim, n) { panels[n].cheer(`You knocked out ${racer.name}`, sim.clock); },
+    knockedOut(racer, sim, n) { panels[n].cheer(racer, sim.clock); },
     hurt(n) { panels[n].hurt(); },
 
     // The power-up a player holds. key is the key that uses it, when there is a keyboard.
     held(n, item, key) {
-      const name = ITEMS[item]?.name ?? '';
-      panels[n].write('held', name && key ? `${name}, press ${key}` : name);
+      const color = ITEMS[item]?.color;
+      panels[n].say('held', color && [pic(item, { color }), key && { b: key }]);
       if (!n) {
-        write('use', name || 'Item');
-        $('use').classList.toggle('empty', !name);
+        fill($('use'), pic(color ? item : 'item'));
+        $('use').classList.toggle('empty', !color);
       }
-      return name;
+      return color ? item : '';
     },
 
     enter(sim) {
@@ -204,7 +217,7 @@ export function createHud() {
       panels.forEach(({ box }, n) => { box.hidden = n >= sim.players.length; });
       $('hud').classList.toggle('split', sim.players.length > 1);
       write('driftNow', '');
-      write('driftBest', '');
+      fill($('driftBest'));
     },
 
     // views: the part of the screen each player has. See layout in view.js.
@@ -218,41 +231,45 @@ export function createHud() {
       if (!$('map').hidden) drawMap(sim);
       if (sim.track || sim.fight || sim.match || sim.players.length > 1) return;
       write('driftNow', sim.driftTime > 0.4 ? `${sim.driftTime.toFixed(1)} s` : '');
-      write('driftBest', sim.bestDrift > 0.4 ? `Longest drift ${sim.bestDrift.toFixed(1)} s` : '');
+      fill($('driftBest'), sim.bestDrift > 0.4 && [pic('trophy', { color: GOLD }), `${sim.bestDrift.toFixed(1)} s`]);
     },
 
     results(sim) {
       const order = sim.order(), you = sim.racers[0], { match } = sim;
       const shared = sim.players.length > 1;
-      if (shared) write('won', `${match ? pair(sim, order[0].team) : order[0].name} won`);
-      else write('won', order[0].team === you.team && (match || order[0] === you) ? 'You won' : match ? 'You lost' : `You came ${PLACES[order.indexOf(you)]}`);
+      // A cup with your place on it. Two who share the screen see who won.
+      const place = match ? Number(order[0].team !== you.team) : order.indexOf(you);
+      hud.place = shared ? '' : place + 1;
+      if (shared) fill($('won'), pic('trophy', { color: GOLD }), match ? pair(sim, order[0].team) : order[0].name);
+      else fill($('won'), pic('trophy', { color: MEDALS[place] }), { b: place + 1 });
       // One line for each racer, or for each team
-      const lines = match ? [order[0].team, 1 - order[0].team].map((team) => ({ name: pair(sim, team), text: count(match.score[team], 'goal'), yours: !shared && team === you.team }))
-        : order.map((r) => ({ name: r.name, text: sim.fight ? count(r.score, 'knockout') : r.finish ? time(r.finish) : 'still racing', yours: sim.players.includes(r) }));
-      const key = lines.map(({ name, text }) => name + text).join();
+      const lines = match ? [order[0].team, 1 - order[0].team].map((team) => ({ name: pair(sim, team), text: [match.score[team], pic('football')], yours: !shared && team === you.team }))
+        : order.map((r) => ({ name: [sign(r, sim)], text: sim.fight ? [r.score, pic('knock')] : r.finish ? time(r.finish) : '…', yours: sim.players.includes(r) }));
+      const key = JSON.stringify(lines);
       if (shown.order === key) return;
       shown.order = key;
       $('order').replaceChildren(...lines.map(({ name, text, yours }, i) => {
         const li = document.createElement('li');
         li.className = yours ? 'you' : '';
-        for (const part of [i + 1, name, text]) li.append(Object.assign(document.createElement('span'), { textContent: part }));
+        for (const part of [i + 1, name, text]) fill(li.appendChild(document.createElement('span')), part);
         return li;
       }));
     },
 
     // Remember your best times on this device.
     save(sim) {
-      write('again', sim.fight ? 'Fight again' : sim.match ? 'Play again' : 'Race again');
       if (sim.party) { // with friends nothing is kept, as those games are no measure for the drivers
-        write('record', '');
-        return write('next', sim.ghost ? 'Your friend can start the next one.' : '');
+        record();
+        return fill($('next'), sim.ghost && pic('wait')); // the friend who invited starts the next one
       }
       if (sim.fight) return saveFight(sim);
       if (sim.match) return saveMatch(sim);
       const you = sim.racers[0], all = best(), old = all.maps[sim.place] ?? {}, beat = (a, b) => !b || a < b;
       const race = beat(you.finish, old.race), lap = beat(you.bestLap, old.lap);
-      write('record', `Best lap ${time(you.bestLap)}${old.race && race ? '. Your fastest race yet' : old.lap && lap ? '. Your fastest lap yet' : ''}`);
-      sayNext(sim.level / sim.before - 1, 0.03, 'quicker');
+      // The cup stands by what is a new record: the race, or the lap.
+      const cup = pic('trophy', { color: GOLD });
+      record(old.race && race && [cup, pic('race'), time(you.finish)], pic('lap'), time(you.bestLap), old.lap && lap && cup);
+      sayNext(sim.level / sim.before - 1, 0.03);
       kept.set(KEY, JSON.stringify({
         ...all, level: sim.level, races: sim.races,
         maps: { ...all.maps, [sim.place]: { race: race ? you.finish : old.race, lap: lap ? you.bestLap : old.lap } },
@@ -261,12 +278,41 @@ export function createHud() {
     // Your last races on this device. Before they were kept, only the level was.
     skill: (sim) => (sim.fight ? best().arena : best().football)?.skill,
     races: () => { const { races, level } = best(); return races ?? (level ? [level] : []); },
-    // Your best in a place, in a few words
+    // Your best in a place
     best(place) {
-      const all = best(), race = all.maps[place]?.race, most = bestFight(all.arena, place);
-      if (place === 'pitch') return all.football ? `Won ${all.football.won} of ${all.football.played}` : '';
-      if (most) return `Best ${count(most, 'knockout')}`;
-      return race ? `Best ${time(race)}` : '';
+      const all = best(), race = all.maps[place]?.race, most = bestFight(all.arena, place), cup = pic('trophy', { color: GOLD });
+      if (place === 'pitch') return all.football ? [cup, `${all.football.won}/${all.football.played}`] : [];
+      if (most) return [cup, most, pic('knock')];
+      return race ? [cup, time(race)] : [];
+    },
+
+    // The stars a game brought, the way to the next prize, and what is new. dot draws a prize as a button.
+    stars(sim, rewards, dot) {
+      const box = $('earned'), counts = !sim.party && (sim.track || sim.fight || sim.match);
+      box.hidden = !counts;
+      if (!counts) return 0;
+      const place = sim.match ? Number(sim.match.score[0] < sim.match.score[1]) : sim.order().indexOf(sim.racers[0]);
+      const { more, fresh } = rewards.earn(starsFor(place, Boolean(sim.match))), next = ahead(rewards.stars);
+      const row = Object.assign(document.createElement('div'), { className: 'three', innerHTML: icon('star').repeat(3) });
+      row.setAttribute('role', 'img');
+      row.setAttribute('aria-label', `${more} stars`);
+      [...row.children].forEach((star, i) => { star.classList.toggle('on', i < more); star.style.animationDelay = `${0.25 + i * 0.22}s`; });
+      box.replaceChildren(row);
+      if (fresh.length) {
+        const won = Object.assign(document.createElement('div'), { className: 'fresh' });
+        won.append(...fresh.map((prize) => dot(prize)));
+        box.append(won);
+      } else if (next) {
+        const way = Object.assign(document.createElement('div'), { className: 'way' }), bar = document.createElement('i'), done = document.createElement('i');
+        done.style.width = `${Math.round(next.share * 100)}%`;
+        bar.append(done);
+        const count = document.createElement('span');
+        fill(count, pic('star', { color: GOLD }), `${rewards.stars}/${next.prize.stars}`);
+        way.append(count, bar, dot(next.prize));
+        box.append(way);
+      }
+      return more;
     },
   };
+  return hud;
 }
