@@ -2,11 +2,12 @@
 // One device runs the game. The others drive a copy, send their controls, and are nudged to where the game says things are.
 import { ITEMS } from './powerups.js';
 import { STEP } from './sim.js';
+import { DRIFT } from './weapons.js';
 import { moveCar, readHeading } from './car.js';
 import { clamp, turnTo } from './math.js';
 
 const KINDS = Object.keys(ITEMS);
-const GEAR = ['boost', 'safe', 'nitro', 'jam', 'slide', 'held'], SCORE = ['health', 'out', 'score', 'falls', 'dealt', 'goals', 'total', 'lapStart', 'bestLap', 'finish', 'laps'];
+const GEAR = ['boost', 'safe', 'nitro', 'jam', 'slide', 'held', 'drift'], SCORE = ['health', 'out', 'score', 'falls', 'dealt', 'goals', 'total', 'lapStart', 'bestLap', 'finish', 'laps'];
 const FAR = 7;          // metres off at which a car jumps to its place instead of gliding there
 const MOVED = 6;        // crates in each message
 const PAST = 240;       // steps a friend's device remembers of its own car
@@ -22,7 +23,7 @@ export function readInput(list) {
 
 // Anyone can send someone a link to join, so a friend's device checks all it is told before using it. Numbers are kept
 // within bounds, because the physics breaks on others, and what doesn't have the right shape is left out.
-const NEEDS_RACER = ['hit', 'block', 'shot', 'ram', 'out', 'back', 'use', 'jam', 'pick', 'slip'], OTHERS = ['spark', 'burst', 'kick', 'goal', 'kickoff'];
+const NEEDS_RACER = ['hit', 'block', 'shot', 'ram', 'out', 'back', 'use', 'jam', 'pick', 'slip', 'drift'], OTHERS = ['spark', 'burst', 'kick', 'goal', 'kickoff'];
 const num = (n, most = 1e9) => (Number.isFinite(n) ? clamp(n, -most, most) : 0);
 const nums = (list, length, most) => Array.from({ length }, (_, i) => num(list[i], most));
 const rows = (list, most) => (Array.isArray(list) ? list.slice(0, most).filter(Array.isArray) : []);
@@ -57,7 +58,7 @@ export function readGame(m, sim) {
     l: sim.match ? [...nums(m.l, 9, 1000), ...upright(m.l.slice(9))] : 0,
     t: rows(m.t, 20).filter(([n]) => Number.isInteger(n)).map((t) => [t[0], ...nums(t.slice(1), 3, 1e5), ...upright(t.slice(4)), ...nums(t.slice(8), 3, 1e5)]),
     e: rows(m.e, 300).filter(([id, kind, , , , racer, , , , team]) => Number.isFinite(id) && (NEEDS_RACER.includes(kind) ? seated(racer) : OTHERS.includes(kind)) && (kind !== 'goal' || team === 0 || team === 1))
-      .map(([id, kind, x, y, z, racer, by, item, size, team, at]) => [id, kind, ...nums([x, y, z], 3, 1000), racer, by, KINDS.includes(item) ? item : 0, num(size, 1000), team, num(at)]),
+      .map(([id, kind, x, y, z, racer, by, item, size, team, at]) => [id, kind, ...nums([x, y, z], 3, 1000), racer, by, KINDS.includes(item) ? item : 0, kind === 'drift' ? clamp(Math.round(num(size)), 1, DRIFT.length) : num(size, 1000), team, num(at)]),
   };
 }
 
