@@ -1,9 +1,10 @@
 // Everything that comes and goes while you drive: shots, power-ups, light trails, tyre marks and smoke.
 import * as THREE from '../vendor/three.module.js';
-import { HOT, AMBER, RED, calm, dot, flat, halo, light, picture, rainbow } from './paint.js';
+import { HOT, AMBER, CYAN, RED, calm, dot, flat, halo, light, picture, rainbow } from './paint.js';
 import { TRAILS } from './rewards.js';
 import { FIGHT } from './fight.js';
 import { ITEMS, POWER } from './powerups.js';
+import { DRIFT, driftLevel } from './weapons.js';
 
 // Shots are long glowing boxes, a fixed number of them, moved to wherever shots are.
 export function buildShots(scene) {
@@ -239,6 +240,40 @@ export function buildTrails(scene) {
         }
       });
       g.attributes.position.needsUpdate = g.attributes.color.needsUpdate = true;
+    },
+  };
+}
+
+// The glow behind a car that drifts. It grows for as long as the drift is held, and changes colour with each step of the reward.
+export const DRIFT_COLORS = [CYAN, CYAN, AMBER, HOT];
+export function buildDriftGlow(scene) {
+  const full = DRIFT.at(-1).held;
+  const glows = Array.from({ length: 4 }, () => {
+    const pool = flat(1, 1, light(CYAN, 1, { map: dot }), 0, 0, 0), wheels = [halo(CYAN), halo(CYAN)];
+    scene.add(pool, ...wheels);
+    return { pool, wheels, size: 0 };
+  });
+  return {
+    move(poses, racers, dt) {
+      glows.forEach(({ pool, wheels }, n) => {
+        const it = glows[n], pose = poses[n], held = racers[n]?.out ? 0 : racers[n]?.gear.drift ?? 0;
+        // It follows the drift at once, and fades away after it.
+        it.size = held ? Math.min(1, held / full) : Math.max(0, it.size - dt * 5);
+        const on = Boolean(pose) && it.size > 0.04;
+        pool.visible = wheels[0].visible = wheels[1].visible = on;
+        if (!on) return;
+        if (held) for (const o of [pool, ...wheels]) o.material.color.set(DRIFT_COLORS[driftLevel(held)]);
+        const { x, y, z, heading } = pose, fx = Math.sin(heading), fz = Math.cos(heading);
+        pool.position.set(x - fx * 1.6, y + 0.07, z - fz * 1.6);
+        pool.scale.setScalar(4 + it.size * 6);
+        pool.material.opacity = 0.35 + it.size * 0.65;
+        wheels.forEach((wheel, i) => {
+          const side = i ? 0.95 : -0.95;
+          wheel.position.set(x - fx * 1.7 + fz * side, y + 0.4 + it.size * 0.35, z - fz * 1.7 - fx * side);
+          wheel.scale.setScalar(0.8 + it.size * 1.3);
+          wheel.material.opacity = 0.5 + it.size * 0.5;
+        });
+      });
     },
   };
 }

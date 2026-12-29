@@ -36,7 +36,7 @@ A race or a fight gives three stars for the first place, two for the second and 
 | Pause | Button at the top | Esc or P |
 | Restart, or exit to the start screen | In the pause menu | R restarts |
 
-To drift, brake while you turn, let go of the brake, and keep steering into the slide. Straighten up to leave it. Boost refills as you drive, about twice as fast while drifting. A shot slows a car and shoves it aside.
+To drift, brake while you turn, let go of the brake, and keep steering into the slide. Straighten up to leave it. Boost refills as you drive, about twice as fast while drifting. Hold a drift for 0.7 seconds or more and you get extra boost when you come out of it: the longer the drift, the bigger the glow and the more you get. It can go over a full meter, which shows in pink. A crash or a hit loses it. A shot slows a car and shoves it aside.
 
 Drive over a glowing sign to pick up a power-up. You hold one at a time.
 

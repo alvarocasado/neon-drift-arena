@@ -103,7 +103,8 @@ function createPanel(box) {
     draw(sim, you) {
       const { car, gear: { boost } } = you, { clock } = sim;
       write('kmh', String(Math.round(Math.hypot(car.vx, car.vz) * 3.6)));
-      one('meter').firstElementChild.style.transform = `scaleX(${boost.toFixed(3)})`;
+      one('meter').firstElementChild.style.transform = `scaleX(${Math.min(1, boost).toFixed(3)})`;
+      one('meter').lastElementChild.style.transform = `scaleX(${Math.max(0, boost - 1).toFixed(3)})`; // earned by drifting, on top of a full one
       one('meter').classList.toggle('full', boost > 0.99);
       if (sim.fight) return drawFight(sim, you);
       if (sim.match) return drawMatch(sim, you);
@@ -120,6 +121,8 @@ function createPanel(box) {
       one('call').classList.toggle('small', clock >= 1);
       one('call').classList.toggle('good', Boolean(done));
     },
+    // The meter lights up when a drift fills it.
+    paid() { one('meter').animate([{ filter: 'brightness(2.4)' }, { filter: 'none' }], { duration: 600, easing: 'ease-out' }); },
     // A pink flash around the edge when you are hit.
     hurt() { one('hurt').animate([{ opacity: 0.9 }, { opacity: 0 }], { duration: 450, easing: 'ease-out' }); },
   };
@@ -249,6 +252,7 @@ export function createHud() {
     // n: which of the players on this screen
     knockedOut(racer, sim, n) { panels[n].cheer(racer, sim.clock); },
     hurt(n) { panels[n].hurt(); },
+    paid(n) { panels[n].paid(); },
 
     // The power-up a player holds. key is the key that uses it, when there is a keyboard.
     held(n, item, key) {

@@ -50,6 +50,7 @@ button > .ic { margin: auto; }
 #drift span { font-size: 15px; }
 .meter { position: absolute; left: var(--left); top: calc(var(--top) + 48px); width: 118px; height: 9px; border-radius: 5px; background: #ffb43d30; overflow: hidden; }
 .meter i { display: block; height: 100%; width: 100%; border-radius: 5px; background: var(--amber); transform-origin: left; transform: scaleX(0); }
+.meter i + i { margin-top: -9px; background: var(--hot); }
 .meter.full { box-shadow: 0 0 10px var(--amber); }
 .health { position: absolute; left: var(--left); top: calc(var(--top) + 62px); display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 1; }
 .health .ic { color: var(--hot); }

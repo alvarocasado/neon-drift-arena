@@ -17,7 +17,7 @@ export const LASTS = (REPLAY.lead - REPLAY.close) / REPLAY.slow + (REPLAY.close 
 const EACH = 3; // steps between two pictures
 const FAR = 6;  // metres between two pictures that nobody drives, so it jumped
 const SHOWN = ['hit', 'spark', 'burst', 'block', 'ram', 'kick', 'out', 'goal'];
-const CAR = ['steer', 'speed', 'pull', 'side', 'sliding', 'slip', 'vx', 'vz'], GEAR = ['boosting', 'nitro', 'shield', 'jam', 'safe'];
+const CAR = ['steer', 'speed', 'pull', 'side', 'sliding', 'slip', 'vx', 'vz'], GEAR = ['boosting', 'nitro', 'shield', 'jam', 'safe', 'drift'];
 const pick = (from, keys) => Object.fromEntries(keys.map((k) => [k, from[k]]));
 
 // The place to watch from: beside where it ends, where nothing stands in the way for most of the time.

@@ -439,6 +439,7 @@ async function boot() {
         prev = now; // everyone jumped back
         view.restart();
       } else if (kind === 'use' && item === 'emp') view.wave(x, y, z);
+      else if (kind === 'drift') { if (you) { view.paid(x, y, z, event.size); hud.paid(n); } }
       else if (kind === 'jam' && you) hud.hurt(n);
     }
   };
