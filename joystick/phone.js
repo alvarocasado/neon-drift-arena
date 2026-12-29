@@ -34,7 +34,7 @@ function draw() {
   $('who').textContent = driving ? screen.who : '';
   $('who').style.color = driving ? screen.color : '';
   $('join').hidden = code.length === CODE && !over;
-  $('title').textContent = (linked && screen.title) || 'Neon Drift';
+  $('title').textContent = (linked && screen.title) || 'Glowdrift';
   $('note').textContent = linked ? (screen.note || screen.title ? screen.note : 'Connected. Look at the big screen.')
     : over ? 'This game has all the phones it can take.'
       : code.length !== CODE ? 'Type the code from the big screen.'

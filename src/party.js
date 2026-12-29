@@ -75,7 +75,7 @@ export function createParty({ onFriends, onStatus, onRound, onMode }) {
 
   $('share').onclick = async () => {
     try {
-      if (navigator.share) await navigator.share({ title: 'Neon Drift Arena', text: 'Join my game', url: link() });
+      if (navigator.share) await navigator.share({ title: 'Glowdrift Arena', text: 'Join my game', url: link() });
       else { await navigator.clipboard.writeText(link()); $('share').textContent = 'Link copied'; }
     } catch { /* closed without sending */ }
   };

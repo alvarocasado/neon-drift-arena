@@ -143,7 +143,7 @@ function stadium(stage, arena) {
     g.fillRect(0, 0, w, h);
     g.font = '700 42px "Avenir Next", "Segoe UI", system-ui, sans-serif';
     g.textBaseline = 'middle';
-    ['NEON DRIFT ARENA', 'PALMERA STADIUM', 'MIAMI NIGHTS', 'LUZ MAR'].forEach((text, i) => { g.fillStyle = [TEAL, PINK, GOLD, LILAC][i]; g.fillText(text, 30 + (i * w) / 4, h / 2 + 2); });
+    ['GLOWDRIFT ARENA', 'PALMERA STADIUM', 'MIAMI NIGHTS', 'LUZ MAR'].forEach((text, i) => { g.fillStyle = [TEAL, PINK, GOLD, LILAC][i]; g.fillText(text, 30 + (i * w) / 4, h / 2 + 2); });
   });
   for (const t of [flash, ledge]) t.wrapS = t.wrapT = THREE.RepeatWrapping;
 
