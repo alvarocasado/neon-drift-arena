@@ -109,26 +109,33 @@ button > .ic { margin: auto; }
   border: 1.5px solid #28f0e080; background: #05080fb0; font-size: 15px;
 }
 
-#touch { --pad: 88px; position: absolute; inset: 0; pointer-events: none; }
+/* The right thumb has a diamond, as on a PlayStation: boost where the gas is, brake left of it, fire right, the power-up on top. */
+#touch {
+  --pad: min(72px, 18.5vw); --side: calc(var(--pad) * .765); --low: calc(var(--bottom) + 12px);
+  --midX: calc(var(--right) + 4px + var(--side)); --midY: calc(var(--low) + var(--side));
+  position: absolute; inset: 0; pointer-events: none;
+}
+@media (min-width: 700px) and (min-height: 500px) { #touch { --pad: 88px; --low: calc(var(--bottom) + 90px); } } /* a tablet is held higher up */
 #stick { position: absolute; left: 0; top: 30%; bottom: 0; width: 55%; pointer-events: auto; touch-action: none; }
 #stick i, #stick b { position: absolute; border-radius: 50%; translate: -50% -50%; pointer-events: none; }
 #stick i { width: 132px; height: 132px; border: 2px solid #28f0e080; background: #28f0e014; }
 #stick b { width: 60px; height: 60px; background: #28f0e0d0; }
 .pad {
   position: absolute; width: var(--pad); height: var(--pad); padding: 0; border-radius: 50%; pointer-events: auto;
-  right: calc(var(--right) + 4px); bottom: calc(var(--bottom) + 10px);
+  right: var(--midX); bottom: var(--midY);
   border: 2px solid var(--tone); background: color-mix(in srgb, var(--tone) 19%, transparent); font-size: calc(var(--pad) * .32); font-weight: 600; color: var(--tone);
 }
 .pad.on { background: var(--tone); color: var(--night); }
-#brake { --tone: var(--hot); }
-#boost { --tone: var(--amber); right: calc(var(--right) + var(--pad) + 14px); bottom: calc(var(--bottom) + 10px + var(--pad) * .28); }
-#use { --tone: var(--ink); right: calc(var(--right) + var(--pad) + 14px); bottom: calc(var(--bottom) + var(--pad) * 1.28 + 22px); }
+#brake { --tone: var(--hot); right: calc(var(--midX) + var(--side)); }
+#boost { --tone: var(--amber); bottom: var(--low); }
+#use { --tone: var(--ink); bottom: calc(var(--midY) + var(--side)); }
 #use .pic { display: block; }
 #use .ic { margin: auto; }
 #use:not(.empty) { background: var(--ink); color: var(--night); }
 #use.on { background: var(--cyan) !important; }
 .pad.empty { opacity: .35; }
-#fire { --tone: var(--cyan); bottom: calc(var(--bottom) + var(--pad) + 22px); }
+#fire { --tone: var(--cyan); right: calc(var(--midX) - var(--side)); }
+#both { position: absolute; width: var(--pad); height: var(--pad); border-radius: 50%; pointer-events: auto; touch-action: none; right: calc(var(--midX) - var(--side) / 2); bottom: calc(var(--low) + var(--side) / 2); }
 
 .cover {
   position: absolute; inset: 0; overflow: hidden auto; display: grid; align-items: end;
@@ -258,7 +265,7 @@ h1 i { color: #ff7aac; }
 @media (max-height: 430px) { /* a phone on its side */
   #drift { top: var(--top); }
   #map { top: var(--top); right: calc(var(--right) + 200px); }
-  #touch { --pad: 80px; }
+  #touch { --pad: 76px; }
   #start h1 { font-size: 30px; margin-bottom: 6px; }
   #party > div { grid-template-columns: auto 1fr; gap: 8px 22px; align-items: center; width: min(600px, 100%); }
   #party > div > * { grid-column: 2; }

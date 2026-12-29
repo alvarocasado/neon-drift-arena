@@ -12,7 +12,7 @@
 <style>
 #touch { background: linear-gradient(90deg, #28f0e00d 55%, #ff3d7f0d 55%); }
 #stick { top: 76px; }
-#touch { --pad: min(21vw, 33vh, 150px); }
+#touch { --pad: min(18.5vw, 25vh, 104px); }
 #tools { z-index: 1; }
 #who { position: absolute; left: var(--left); top: var(--top); font-size: 22px; line-height: 44px; }
 #panel { align-items: center; justify-items: center; }
@@ -28,6 +28,7 @@ input { font: inherit; font-size: 28px; font-weight: 700; letter-spacing: .2em; 
 <body>
 <div id="touch" hidden>
   <div id="stick"><i></i><b></b></div>
+  <i id="both"></i>
   <button id="boost" class="pad" type="button" aria-label="Boost" data-icon="boost"></button>
   <button id="use" class="pad empty" type="button" aria-label="Use power-up"></button>
   <button id="fire" class="pad" type="button" aria-label="Fire" data-icon="fire"></button>

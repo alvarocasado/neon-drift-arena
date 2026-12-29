@@ -3,8 +3,16 @@
 
 import { clamp } from './math.js';
 
-// The thumb stick and the buttons for the other thumb. pads: { brake, boost, fire, use }. onChange hears about every move as it happens.
-export function createThumbs({ stick, pads, onChange = () => {} }) {
+// Which buttons a thumb at x, y presses: the one it is on, or boost and fire together when it rests between them.
+// spots: { name: { x, y, r } }, the middle and the radius of each button.
+export function under(spots, x, y) {
+  const away = (name) => Math.hypot(x - spots[name].x, y - spots[name].y) / spots[name].r;
+  if (away('boost') < 1.4 && away('fire') < 1.4) return ['boost', 'fire'];
+  return Object.keys(spots).filter((name) => away(name) < 1.1).sort((a, b) => away(a) - away(b)).slice(0, 1);
+}
+
+// The thumb stick and the buttons for the other thumb. pads: { brake, boost, fire, use }. both: the gap between boost and fire. onChange hears about every move as it happens.
+export function createThumbs({ stick, pads, both, onChange = () => {} }) {
   const touch = { steer: 0, brake: false, boost: false, fire: false, use: false };
 
   // The stick appears wherever the thumb lands, and only left and right matter.
@@ -43,27 +51,26 @@ export function createThumbs({ stick, pads, onChange = () => {} }) {
     stick.addEventListener(type, (e) => { if (e.pointerId === finger) rest(); });
   }
 
-  // Each finger holds the button it is over, so a thumb can slide from Brake to Boost without lifting.
+  // Each finger holds what it is over, so a thumb can slide from Brake to Boost without lifting.
   const names = Object.keys(pads), fingers = new Map();
   const settle = () => {
-    const held = new Set(fingers.values());
+    const held = new Set([...fingers.values()].flat());
     for (const name of names) {
       touch[name] = held.has(name);
       pads[name].classList.toggle('on', touch[name]);
     }
     onChange();
   };
-  const over = (e) => names.find((name) => {
+  const over = (e) => under(Object.fromEntries(names.map((name) => {
     const box = pads[name].getBoundingClientRect(), r = box.width / 2;
-    return Math.hypot(e.clientX - box.left - r, e.clientY - box.top - r) < r * 1.1;
-  });
-  for (const name of names) {
-    const pad = pads[name];
-    pad.addEventListener('pointerdown', (e) => { pad.setPointerCapture(e.pointerId); fingers.set(e.pointerId, name); settle(); });
+    return [name, { x: box.left + r, y: box.top + r, r }];
+  })), e.clientX, e.clientY);
+  for (const pad of [...Object.values(pads), both]) {
+    pad.addEventListener('pointerdown', (e) => { pad.setPointerCapture(e.pointerId); const now = over(e); if (now.length) { fingers.set(e.pointerId, now); settle(); } });
     pad.addEventListener('pointermove', (e) => {
       if (!fingers.has(e.pointerId)) return;
       const next = over(e);
-      if (next && next !== fingers.get(e.pointerId)) { fingers.set(e.pointerId, next); settle(); }
+      if (next.length && String(next) !== String(fingers.get(e.pointerId))) { fingers.set(e.pointerId, next); settle(); }
     });
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
       pad.addEventListener(type, (e) => { if (fingers.delete(e.pointerId)) settle(); });
@@ -77,7 +84,7 @@ export function createThumbs({ stick, pads, onChange = () => {} }) {
 export const auto = ({ steer, brake, boost, fire, use }) => ({ steer, throttle: brake ? 0 : 1, brake: brake ? 1 : 0, boost, fire, use });
 
 // remote is the first player's phone joystick: { on, steer, brake, boost, fire, use }. See remote.js.
-export function createInput({ stick, pads, touchLayer, remote, onCamera, onReset, onPause }) {
+export function createInput({ stick, pads, both, touchLayer, remote, onCamera, onReset, onPause }) {
   const keys = new Set();
   let mode = matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys';
   let keySteer = 0, active = false;
@@ -101,7 +108,7 @@ export function createInput({ stick, pads, touchLayer, remote, onCamera, onReset
   });
   addEventListener('keyup', (e) => keys.delete(e.code));
 
-  const thumbs = createThumbs({ stick, pads });
+  const thumbs = createThumbs({ stick, pads, both });
   // Coming back to touch after using a keyboard on an iPad.
   addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch' && mode !== 'touch') { setMode('touch'); thumbs.rest(); } });
 

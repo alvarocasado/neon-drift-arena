@@ -33,7 +33,7 @@ A race or a fight gives three stars for the first place, two for the second and 
 | Steer | Left thumb | Left and right arrows, or A and D |
 | Accelerate | Automatic | Up arrow or W |
 | Brake, then reverse | Brake button | Down arrow or S |
-| Fire | Fire button | Space |
+| Fire | Fire button. A thumb between Fire and Boost presses both | Space |
 | Boost | Boost button | Shift |
 | Use a power-up | The button with its picture | E or Enter |
 | Change view | Button at the top | C |
