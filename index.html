@@ -92,7 +92,10 @@ addEventListener('error', (event) => {
     <div id="qr"></div>
     <p id="typed"></p>
     <p id="link" role="status"></p>
-    <button id="unpair" type="button" aria-label="Back" data-icon="undo"></button>
+    <div class="buttons">
+      <button id="unpair" type="button" aria-label="Back" data-icon="undo"></button>
+      <button id="forget" type="button" aria-label="Forget the phones that were here before" hidden></button>
+    </div>
   </div>
 </div>
 
@@ -144,6 +147,7 @@ addEventListener('error', (event) => {
     <button id="soundToo" type="button"></button>
     <button id="how" type="button" aria-label="How to play" data-icon="help"></button>
   </div>
+  <div id="offer" hidden></div>
   <div>
     <h1>Glowdrift Arena</h1>
     <div id="modes" class="carousel"></div>

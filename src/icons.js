@@ -24,6 +24,7 @@ const ICONS = {
   robot: '<rect x="4.5" y="8" width="15" height="11" rx="2.5"/>' + line('M12 8V4.5M2 12v3.5M22 12v3.5M9.5 16h5') + spot(12, 3.8, 1.5) + spot(9, 12.3, 1.3) + spot(15, 12.3, 1.3),
   phone: '<rect x="1.5" y="6" width="21" height="12" rx="2.5"/>' + ring(8, 12, 2.6) + spot(15.2, 13.8, 1.4) + spot(18.6, 10.4, 1.4),
   screen: '<rect x="2" y="4" width="20" height="13" rx="2"/>' + line('M8 21h8M12 17v4'),
+  tablet: '<rect x="2.5" y="4" width="19" height="16" rx="2.5"/>' + line('M10 17h4'), laptop: '<rect x="4.5" y="4.5" width="15" height="10.5" rx="1.5"/>' + line('M2 19h20'),
   scan: line('M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5') + solid('M7 7h4v4H7zM13 7h4v4h-4zM7 13h4v4H7zM13 13h2v2h-2zM15 15h2v2h-2z'),
   web: ring(12, 12, 9) + line('M3 12h18M12 3c-5 5.5-5 12.5 0 18M12 3c5 5.5 5 12.5 0 18'),
   lost: line('M4 4l16 16M2.5 9.5a14 14 0 0 1 4-2.6M10.5 5.6A14 14 0 0 1 21.5 9.5M6 13.2a9 9 0 0 1 4.2-2.3M15 11.5a9 9 0 0 1 3 1.7') + spot(12, 18.5, 1.7),
